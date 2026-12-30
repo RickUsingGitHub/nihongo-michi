@@ -104,6 +104,46 @@
 
     // ---- conversations ----
     for (const c of JT.CONVOS) R.convoById.set(c.id, c);
+
+    // ---- contextual sentence index (for contextual reviews & tap-to-lookup) ----
+    R.sentences = new Map();
+    const indexSentence = (m, en, level, src) => {
+      if (!m || !en) return;
+      const surf = T.surface(m);
+      if (surf.length < 4 || surf.length > 48) return;
+      for (const segs of T.parse(m)) {
+        const s = segs.map(x => x.b).join('').replace(/^[～〜。、？！?!.,「」『』…・()（）/／→]+|[～〜。、？！?!.,「」『』…・()（）/／→]+$/g, '');
+        if (!s || s.length < 2) continue;
+        let list = R.sentences.get(s);
+        if (!list) { list = []; R.sentences.set(s, list); }
+        if (list.length < 4 && !list.some(x => x.m === m)) list.push({ m, en, level, src });
+      }
+    };
+    for (const L of R.lessons) {
+      for (const g of L.grammar || []) for (const e of g.e || []) if (!/[→・]/.test(e[0])) indexSentence(e[0], e[1], L.level, L.title);
+      if (L.dialog) for (const l of L.dialog.lines || []) indexSentence(l[1], l[2], L.level, L.title);
+      if (L.reading && L.reading.en) L.reading.text.forEach((p, i) => indexSentence(p, L.reading.en[i], L.level, L.reading.title));
+    }
+  };
+
+  // Track learner-added phrasebook/convo words so switching profiles never leaks them across learners.
+  const injectedExtras = new Set();
+  R.syncExtraWords = function (map) {
+    for (const k of injectedExtras) R.words.delete(k);
+    injectedExtras.clear();
+    for (const [key, w] of Object.entries(map || {})) {
+      if (!R.words.has(key)) {
+        R.words.set(key, Object.assign({ key }, w));
+        injectedExtras.add(key);
+      }
+    }
+  };
+
+  R.sentencesForWord = function (key) {
+    const w = R.item(key);
+    if (!w || !R.sentences) return [];
+    const surf = T.surface(w.m).replace(/[*～〜]/g, '');
+    return R.sentences.get(surf) || [];
   };
 
   // ---------- item helpers ----------

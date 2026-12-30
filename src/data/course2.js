@@ -443,6 +443,24 @@ JT.addLevel({
         ]
       },
       note: { t: 'Easy day trips from Tokyo', x: '<b>鎌倉</b> (temples and the Great Buddha), <b>日光</b> (ornate shrines) and <b>箱根</b> (hot springs and views of Mt. Fuji) are all 1–2 hours by train — perfect weekend trips.' },
+      reading: {
+        title: 'わたし の 週末[しゅうまつ]',
+        text: [
+          '土曜日[どようび]、 友[とも]だち と 電車[でんしゃ] で 鎌倉[かまくら] に 行[い]きました。',
+          '大仏[だいぶつ] を 見[み]て、 それから 海[うみ] の 近[ちか]く で お昼[ひる]ご飯[はん] を 食[た]べました。',
+          'とても 暑[あつ]かった です。 でも、 とても 楽[たの]しかった です。'
+        ],
+        en: [
+          'On Saturday, I went to Kamakura by train with a friend.',
+          'We saw the Great Buddha, and then ate lunch near the sea.',
+          'It was very hot. But it was really fun.'
+        ],
+        q: [
+          ['How did they go to Kamakura?', 'By train', 'By bus', 'By taxi', 'On foot'],
+          ['What did they do after seeing the Great Buddha?', 'Ate lunch near the sea', 'Went straight home', 'Bought souvenirs', 'Swam in the ocean'],
+          ['How was the weather?', 'Very hot', 'Very cold', 'Rainy', 'Snowy']
+        ]
+      },
       ex: [
         { mc: 'Greeting a coworker at the office in the afternoon:', a: 'お疲[つか]れ様[さま] です。', o: ['いただきます。', 'おやすみなさい。', 'はじめまして。'] },
         { fill: '映画[えいが] を 見[み]ました。 ＿、 つまらなかった です。', a: 'でも', o: ['そして', 'それから'], en: 'I watched a movie. But it was boring.' },

@@ -95,6 +95,14 @@
       const r = Object.assign({}, newer, { n: max(x.n, y.n), c: max(x.c, y.c) });
       if (x.a || y.a) r.a = Math.min(x.a || Infinity, y.a || Infinity);
       if (x.l || y.l) r.l = max(x.l, y.l);
+      if (x.prod || y.prod) r.prod = max(x.prod, y.prod);
+      if (x.s != null || y.s != null) r.s = newer.s != null ? newer.s : (x.s != null ? x.s : y.s);
+      if (x.df != null || y.df != null) r.df = newer.df != null ? newer.df : (x.df != null ? x.df : y.df);
+      if (x.note || y.note) {
+        if ((x.nt || 0) !== (y.nt || 0)) { r.note = (x.nt || 0) > (y.nt || 0) ? x.note : y.note; r.nt = max(x.nt, y.nt); }
+        else r.note = x.note || y.note;
+        if (!r.note) delete r.note;
+      }
       return r;
     });
     out.convos = both(a.convos, b.convos, (x, y) => Object.assign({}, x, y, { best: max(x.best, y.best), plays: max(x.plays, y.plays), at: max(x.at, y.at) }));

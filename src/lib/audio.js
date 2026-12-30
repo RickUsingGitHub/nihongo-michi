@@ -5,6 +5,7 @@
   const cache = new Map();
   let current = null;       // currently playing HTMLAudioElement
   let currentBtn = null;
+  let webResolve = null;    // resolves pending Web Speech promise on cancel/stop
   let seq = 0;              // bumped by every speak/stop; a request that is no longer the latest stays silent
   let warned = false;
   let actx = null;
@@ -75,15 +76,59 @@
     stop() {
       seq++;
       if (current) { try { current.pause(); } catch (e) { /* ignore */ } current = null; }
+      if (webResolve) { const r = webResolve; webResolve = null; r(); }
       if ('speechSynthesis' in window) speechSynthesis.cancel();
       if (currentBtn) { currentBtn.classList.remove('playing'); currentBtn = null; }
+    },
+
+    async voicevoxSpeakers(baseUrl) {
+      const base = baseUrl || (JT.state && JT.state.settings && JT.state.settings.voicevoxUrl) || 'http://127.0.0.1:50021';
+      try {
+        const u = new URL(base);
+        if (u.protocol !== 'http:' || (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost')) return [];
+        if (window.api && window.api.voicevoxSpeakers) return await window.api.voicevoxSpeakers(u.origin);
+        const ac = new AbortController();
+        const t = setTimeout(() => ac.abort(), 3000);
+        try {
+          const r = await fetch(`${u.origin}/speakers`, { signal: ac.signal });
+          if (!r.ok) return [];
+          const list = await r.json();
+          const out = [];
+          for (const sp of Array.isArray(list) ? list : []) for (const st of sp.styles || []) out.push({ id: st.id, name: `${sp.name} (${st.name})` });
+          return out;
+        } finally { clearTimeout(t); }
+      } catch { return []; }
+    },
+
+    async voicevoxSynth(text, rate) {
+      const set = (JT.state && JT.state.settings) || {};
+      const base = set.voicevoxUrl || 'http://127.0.0.1:50021';
+      const u = new URL(base);
+      if (u.protocol !== 'http:' || (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost')) throw new Error('Loopback URL only');
+      const speaker = Number(set.voicevoxSpeaker) || 3;
+      if (window.api && window.api.voicevoxSpeak) {
+        const b64 = await window.api.voicevoxSpeak(u.origin, text, speaker, rate);
+        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+      }
+      const qRes = await fetch(`${u.origin}/audio_query?speaker=${encodeURIComponent(speaker)}&text=${encodeURIComponent(text)}`, { method: 'POST' });
+      if (!qRes.ok) throw new Error('VOICEVOX query failed');
+      const query = await qRes.json();
+      query.speedScale = Math.max(0.5, Math.min(2.0, Number(rate) || 1));
+      const sRes = await fetch(`${u.origin}/synthesis?speaker=${encodeURIComponent(speaker)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(query)
+      });
+      if (!sRes.ok) throw new Error('VOICEVOX synthesis failed');
+      return URL.createObjectURL(await sRes.blob());
     },
 
     // Speaks course markup (or plain Japanese). Resolves when playback ends.
     async speak(markup, opts = {}) {
       const text = JT.T ? JT.T.ttsText(markup) : String(markup);
       if (!text) return;
-      if (!this.available) {
+      const set = JT.state.settings || {};
+      const useVV = set.ttsEngine === 'voicevox';
+      if (!this.available && !useVV) {
         if (!warned && !opts.silent) {
           warned = true;
           JT.ui && JT.ui.toast(`No Japanese voice on ${this.voiceHelp().where} yet — see Settings → Audio to add one (free).`);
@@ -92,13 +137,38 @@
       }
       this.stop();
       const my = seq;
-      const set = JT.state.settings;
       // Slow mode = slower synthesis plus a pitch-preserving time-stretch on playback. The engine
       // alone barely lengthens a single syllable (あ goes from 0.11 s to 0.18 s), which sounds the same.
       const rate = Math.max(0.5, (opts.slow ? 0.55 : opts.rate || 1) * (set.rate || 1));
       const playback = opts.slow ? 0.7 : 1;
       if (opts.btn) { currentBtn = opts.btn; opts.btn.classList.add('playing'); }
       try {
+        if (useVV) {
+          try {
+            const read = JT.T ? JT.T.ttsReading(markup) : text;
+            const vvText = read || text;
+            const key = `vv|${set.voicevoxUrl || ''}|${set.voicevoxSpeaker || 3}|${rate.toFixed(2)}|${vvText}`;
+            let url = cache.get(key);
+            if (!url) {
+              url = await this.voicevoxSynth(vvText, rate);
+              if (cache.size > 400) { const first = cache.keys().next().value; URL.revokeObjectURL(cache.get(first)); cache.delete(first); }
+              cache.set(key, url);
+            }
+            if (my !== seq) return;
+            await new Promise(resolve => {
+              const a = new Audio(url);
+              a.preservesPitch = true;
+              a.playbackRate = playback;
+              current = a;
+              a.onended = a.onerror = () => resolve();
+              a.play().catch(() => resolve());
+            });
+            return;
+          } catch (vvErr) {
+            console.warn('VOICEVOX unavailable, falling back', vvErr);
+            if (!this.available) return;
+          }
+        }
         if (this.mode === 'native') {
           const voice = set.voice || (this.jaVoices[0] && this.jaVoices[0].id);
           // SSML pins each kanji word to the course reading; the plain text is the fallback
@@ -124,13 +194,16 @@
           });
         } else {
           await new Promise(resolve => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; if (webResolve === finish) webResolve = null; resolve(); } };
+            webResolve = finish;
             // browser voices don't take reading hints, so speak the readings themselves
             const u = new SpeechSynthesisUtterance((JT.T && JT.T.ttsReading(markup)) || text);
             u.lang = 'ja-JP';
             u.rate = rate * playback;
             const v = this.webVoices.find(x => x.voiceURI === set.voice) || this.webVoices[0];
             if (v) u.voice = v;
-            u.onend = u.onerror = () => resolve();
+            u.onend = u.onerror = finish;
             speechSynthesis.speak(u);
           });
         }
@@ -177,11 +250,19 @@
   const Rec = {
     rec: null, chunks: [], stream: null,
     async start() {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      this.chunks = [];
-      this.rec = new MediaRecorder(this.stream);
-      this.rec.ondataavailable = e => this.chunks.push(e.data);
-      this.rec.start();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        this.stream = stream;
+        this.chunks = [];
+        this.rec = new MediaRecorder(stream);
+        this.rec.ondataavailable = e => this.chunks.push(e.data);
+        this.rec.start();
+      } catch (err) {
+        stream.getTracks().forEach(t => t.stop());
+        this.stream = null;
+        this.rec = null;
+        throw err;
+      }
     },
     stop() {
       return new Promise(resolve => {

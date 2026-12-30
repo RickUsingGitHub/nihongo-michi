@@ -203,6 +203,20 @@ const eq = (got, want, label) => {
   eq([T.Store.currentProfile(), T.state.name, T.state.xp], [bob, 'Bob', 99], 'Bob stays open with his own progress');
   eq(T.Sync.status[alice].state !== 'syncing', true, "Alice's status isn't left on 'syncing'");
 
+  // 10. FSRS-lite fields (s, df, prod, note) survive merge cleanly & active recall gate works
+  const g1 = { b: 4, d: 1000, n: 4, c: 4, t: 1000, s: 14, df: 5, prod: 0, note: 'old hook', nt: 100 };
+  const g2 = { b: 4, d: 2000, n: 5, c: 5, t: 2000, s: 18, df: 4.5, prod: 1, note: 'better hook', nt: 200 };
+  const mergedItem = M(Object.assign({}, base, { srs: { 'w:水|みず': g1 } }), Object.assign({}, base, { srs: { 'w:水|みず': g2 } })).srs['w:水|みず'];
+  eq([mergedItem.prod, mergedItem.note, mergedItem.s], [1, 'better hook', 18], 'srs note/prod/stability merge');
+
+  // Active Recall Gate: word at Box 4 with mode='jp2en' and no active pass stays at Box 4
+  const S = pcJ.SRS;
+  S.add('w:test|てすと', { box: 4, due: 0 });
+  S.grade('w:test|てすと', true, { mode: 'jp2en' });
+  eq(S.box('w:test|てすと'), 4, 'active recall gate holds word at box 4');
+  S.grade('w:test|てすと', true, { mode: 'type' });
+  eq(S.box('w:test|てすと'), 5, 'active recall pass promotes word to box 5');
+
   console.log(fails ? fails + ' failed' : 'all passed', `(${drive.calls} Drive calls)`);
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

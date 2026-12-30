@@ -58,6 +58,7 @@
 
     let primary = null;   // function bound to Enter
     let ctrl = null;
+    let shownAt = 0;
 
     function next() {
       JT.Audio.stop();
@@ -86,6 +87,7 @@
       st.spec = spec;
       const checkBtn = h('button.btn.primary.lg', { type: 'button', disabled: true }, 'Check');
       const skipBtn = h('button.btn.ghost', { type: 'button' }, spec.kind === 'type' ? "Can't type now" : 'Skip');
+      shownAt = Date.now();
       ctrl = JT.Ex.render(spec, stage, res => onAnswer(st, spec, res));
       JT.debugStep = { spec, ctrl };
       if (ctrl && ctrl.check) {
@@ -116,12 +118,16 @@
     function onAnswer(st, spec, res) {
       if (st.done) return;
       st.done = true;
+      if (ctrl && ctrl.disable) ctrl.disable();
+      const ms = shownAt ? Date.now() - shownAt : 0;
+      const itemKey = spec.key || st.key;
+      const prevSrs = opts.grade && itemKey && JT.state.srs[itemKey] ? Object.assign({}, JT.state.srs[itemKey], { _mode: spec.mode || spec.kind }) : null;
       const first = !st.retry;
       if (first) {
         answered++;
         if (res.correct) correct++;
-        results.push({ key: spec.key || st.key, correct: res.correct, spec });
-        if (opts.grade && (spec.key || st.key)) opts.grade(spec.key || st.key, res.correct);
+        results.push({ key: itemKey, correct: res.correct, spec });
+        if (opts.grade && itemKey) opts.grade(itemKey, res.correct, { mode: spec.mode || spec.kind, hinted: res.hinted, close: res.close, ms });
         JT.Store.recordAnswer(res.correct);
       }
       if (res.correct) {
@@ -129,9 +135,10 @@
         if (first && opts.xpPerCorrect) JT.Store.addXP(opts.xpPerCorrect);
       } else {
         JT.Audio.sfx('bad');
-        if (opts.requeueWrong !== false && !requeued.has(st)) {
-          requeued.add(st);
-          const again = { ex: st.ex, key: st.key, retry: true };
+        const origin = st.origin || st;
+        if (opts.requeueWrong !== false && !res.skipped && !requeued.has(origin)) {
+          requeued.add(origin);
+          const again = { ex: st.ex, key: st.key, retry: true, origin };
           const at = Math.min(steps.length, idx + 3 + Math.floor(Math.random() * 3));
           steps.splice(at, 0, again);
         }
@@ -144,11 +151,27 @@
         if (rv) detail.appendChild(h('div', h('span.small.muted', res.correct ? 'Answer: ' : 'Correct answer: '), rv));
       }
       if (spec.why) detail.appendChild(h('div.fb-detail', '💡 ' + spec.why));
+      const userNote = itemKey && JT.SRS && JT.SRS.getNote ? JT.SRS.getNote(itemKey) : '';
+      if (!res.correct && userNote) detail.appendChild(h('div.fb-detail', '📝 ' + userNote));
+      let gradeBtns = null;
+      if (opts.grade && itemKey && res.correct && first && prevSrs && JT.SRS.overrideGrade) {
+        const mkOv = (label, q) => {
+          const b = h('button.btn.sm.ghost', { type: 'button', title: 'Adjust review interval' }, label);
+          b.onclick = () => {
+            JT.SRS.overrideGrade(itemKey, q, prevSrs);
+            JT.Store.save();
+            gradeBtns.querySelectorAll('button').forEach(x => x.classList.remove('blue'));
+            b.classList.add('blue');
+          };
+          return b;
+        };
+        gradeBtns = h('div.row.grade-pills', { style: { gap: '4px' } }, mkOv('Hard', 'hard'), mkOv('Easy', 'easy'));
+      }
       const sayBtn = spec.reveal && spec.reveal.jp ? JT.ui.sayBtn(spec.reveal.jp) : null;
       const btn = h('button.btn.lg' + (res.correct ? '.good' : '.primary'), { type: 'button' }, 'Continue', icon('arrow'));
       btn.onclick = next;
       primary = next;
-      setFoot([h('div.fb-icon', res.correct ? '✓' : '✗'), h('div.grow', h('div.fb-title', title), detail), sayBtn, btn], res.correct ? 'good' : 'bad');
+      setFoot([h('div.fb-icon', res.correct ? '✓' : '✗'), h('div.grow', h('div.fb-title', title), detail), gradeBtns, sayBtn, btn], res.correct ? 'good' : 'bad');
       if (!res.correct && spec.reveal && spec.reveal.jp && JT.state.settings.autoplay) JT.Audio.speak(spec.reveal.jp, { silent: true });
     }
 

@@ -170,7 +170,7 @@ class Speech {
     this.start();
     const id = this.nextId++;
     // ASCII-only JSON so the PowerShell side never has to guess the input encoding
-    const line = JSON.stringify({ ...obj, id }).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    const line = JSON.stringify({ ...obj, id }).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => { this.pending.delete(id); reject(new Error('speech timeout')); }, timeoutMs);
       this.pending.set(id, { resolve: v => { clearTimeout(t); resolve(v); }, reject: e => { clearTimeout(t); reject(e); } });
@@ -193,8 +193,48 @@ ipcMain.handle('tts:speak', async (_e, text, rate, voice, ssml) => {
   return (await speech.request(req)).wav;
 });
 ipcMain.handle('open:speech-settings', () => shell.openExternal('ms-settings:speech'));
-ipcMain.handle('open:privacy', () => shell.openExternal('https://rickusinggithub.github.io/privacy.html'));
+ipcMain.handle('open:privacy', () => shell.openExternal('https://rickusinggithub.github.io/nihongo-michi/privacy.html'));
 ipcMain.handle('open:kofi', () => shell.openExternal('https://ko-fi.com/rickapps'));
+// Optional local VOICEVOX neural TTS engine — loopback-only URL validation.
+function safeVoicevoxUrl(base) {
+  try {
+    const u = new URL(String(base || 'http://127.0.0.1:50021'));
+    if (u.protocol !== 'http:') return null;
+    if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return null;
+    return u.origin;
+  } catch { return null; }
+}
+ipcMain.handle('tts:voicevox-speakers', async (_e, base) => {
+  const origin = safeVoicevoxUrl(base);
+  if (!origin) return [];
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 3000);
+  try {
+    const r = await fetch(`${origin}/speakers`, { signal: ac.signal });
+    if (!r.ok) return [];
+    const list = await r.json();
+    const out = [];
+    for (const sp of Array.isArray(list) ? list : []) {
+      for (const st of sp.styles || []) out.push({ id: st.id, name: `${sp.name} (${st.name})` });
+    }
+    return out;
+  } catch { return []; } finally { clearTimeout(t); }
+});
+ipcMain.handle('tts:voicevox-speak', async (_e, base, text, speaker, rate) => {
+  const origin = safeVoicevoxUrl(base);
+  if (!origin) throw new Error('VOICEVOX URL must be http://127.0.0.1 or http://localhost');
+  const sp = Number(speaker) || 3;
+  const txt = String(text || '').slice(0, 500);
+  const qRes = await fetch(`${origin}/audio_query?speaker=${encodeURIComponent(sp)}&text=${encodeURIComponent(txt)}`, { method: 'POST' });
+  if (!qRes.ok) throw new Error('VOICEVOX query failed: ' + qRes.status);
+  const query = await qRes.json();
+  query.speedScale = Math.max(0.5, Math.min(2.0, Number(rate) || 1));
+  const sRes = await fetch(`${origin}/synthesis?speaker=${encodeURIComponent(sp)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(query)
+  });
+  if (!sRes.ok) throw new Error('VOICEVOX synthesis failed: ' + sRes.status);
+  return Buffer.from(await sRes.arrayBuffer()).toString('base64');
+});
 // Synchronous so the renderer can show the version while it builds a page.
 ipcMain.on('app:version', e => { e.returnValue = app.getVersion(); });
 

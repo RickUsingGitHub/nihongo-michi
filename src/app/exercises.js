@@ -70,7 +70,34 @@
     if (spec.kind === 'type') return renderType(spec, host, done);
     if (spec.kind === 'build') return renderBuild(spec, host, done);
     if (spec.kind === 'match') return renderMatch(spec, host, done);
+    if (spec.kind === 'write') return renderWrite(spec, host, done);
     return {};
+  }
+
+  function renderWrite(spec, host, done) {
+    host.appendChild(promptNode(spec));
+    const wrap = h('div.center', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' } });
+    let answered = false;
+    const sb = JT.ui.strokeBox(spec.char, {
+      size: 230,
+      mode: 'verify',
+      hideGhost: true,
+      autoplay: false,
+      onComplete: ({ mistakes }) => {
+        if (answered) return;
+        answered = true;
+        done({ correct: mistakes <= 2, close: mistakes > 0 && mistakes <= 2 });
+      }
+    });
+    wrap.appendChild(sb);
+    host.appendChild(wrap);
+    return {
+      disable: () => {
+        answered = true;
+        const cv = sb.querySelector('canvas');
+        if (cv) cv.style.pointerEvents = 'none';
+      }
+    };
   }
 
   function renderChoice(spec, host, done) {
@@ -99,7 +126,10 @@
       if (ok && o.jp && spec.speakChoice !== false) JT.Audio.speak(o.jp, { silent: true });
       done({ correct: ok });
     }
-    return { pick: pickIdx };
+    return {
+      pick: pickIdx,
+      disable: () => { answered = true; btns.forEach(b => { b.disabled = true; }); }
+    };
   }
 
   function renderType(spec, host, done) {
@@ -140,15 +170,31 @@
       inp.disabled = true;
       let best = 0, exact = false;
       for (const a of spec.answers) {
-        const target = spec.kana ? T.reading(a) : String(a);
-        if (Kana.phonetic(val) === Kana.phonetic(target) || val.trim() === T.surface(a)) { exact = true; best = 1; break; }
-        best = Math.max(best, Kana.similarity(val, target));
+        if (spec.kana) {
+          const m = T.matchesTyped(val, a);
+          if (m.exact) { exact = true; best = 1; break; }
+          best = Math.max(best, m.sim);
+        } else {
+          if (Kana.matchKanaRomaji(val, a, spec.prompt && spec.prompt.jp) || Kana.phonetic(val) === Kana.phonetic(a)) { exact = true; best = 1; break; }
+          // Strict check for single kana prompts: don't allow は↔わ, へ↔え, を↔お
+          if (spec.prompt && spec.prompt.jp && [...T.surface(spec.prompt.jp)].length <= 2) {
+            best = 0;
+          } else {
+            best = Math.max(best, Kana.similarity(val, a));
+          }
+        }
       }
       const close = !exact && best >= 0.85 && Kana.phonetic(val).length >= 5;
       inp.classList.add(exact || close ? 'right' : 'wrong');
       done({ correct: exact || close, close, hinted: hints > 0 });
     }
-    return { check, onReady: fn => { ready = fn; }, focus: () => inp.focus(), input: inp };
+    return {
+      check,
+      onReady: fn => { ready = fn; },
+      focus: () => inp.focus(),
+      input: inp,
+      disable: () => { answered = true; inp.disabled = true; }
+    };
   }
 
   function renderBuild(spec, host, done) {
@@ -190,7 +236,12 @@
       const want = target.map(m => T.surface(m)).join('');
       done({ correct: got === want });
     }
-    return { check, onReady: fn => { ready = fn; }, tiles: tileEls };
+    return {
+      check,
+      onReady: fn => { ready = fn; },
+      tiles: tileEls,
+      disable: () => { answered = true; tileEls.forEach(t => { t.disabled = true; }); }
+    };
   }
 
   function renderMatch(spec, host, done) {
@@ -234,13 +285,30 @@
     right.forEach(it => colR.appendChild(mkItem(1, it)));
     grid.append(colL, colR);
     host.appendChild(grid);
-    return {};
+    return {
+      disable: () => {
+        grid.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      }
+    };
   }
 
   // ---------------- generators ----------------
+  function hasDupSurface(opts) {
+    const seen = new Set();
+    for (const o of opts) {
+      if (o && o.jp != null) {
+        const s = T.surface(o.jp);
+        if (seen.has(s)) return true;
+        seen.add(s);
+      }
+    }
+    return false;
+  }
+
   function choice(label, prompt, answer, distractors, extra = {}) {
     const opts = shuffle([answer, ...distractors]);
-    return Object.assign({ kind: 'choice', label, prompt, opts, ans: opts.indexOf(answer) }, extra);
+    const autoFur = extra.optFurigana == null && hasDupSurface(opts) ? { optFurigana: 'always' } : {};
+    return Object.assign({ kind: 'choice', label, prompt, opts, ans: opts.indexOf(answer) }, autoFur, extra);
   }
 
   function pickDistinct(cands, valueOf, answerValue, n = 3) {
@@ -275,29 +343,55 @@
     const pool = wordPool(w, poolKeys);
     const reveal = { jp: w.m, en: w.en };
     const surf = T.surface(w.m), read = T.reading(w.m);
-    if (mode === 'listen' && !JT.Audio.available) mode = 'jp2en';
+    if (mode === 'listen' && !JT.Audio.available && JT.state.settings.ttsEngine !== 'voicevox') mode = 'jp2en';
     if (mode === 'reading' && !Kana.hasKanji(surf)) mode = 'jp2en';
     if (mode === 'type' && read.replace(/\s/g, '').length > 14) mode = 'en2jp';
+    if (mode === 'context') {
+      const sents = R.sentencesForWord ? R.sentencesForWord(key) : [];
+      if (sents.length) {
+        const s = pick(sents);
+        const sSurf = T.surface(s.m);
+        const idx = sSurf.indexOf(surf);
+        const before = idx >= 0 ? sSurf.slice(0, idx) : '';
+        const after = idx >= 0 ? sSurf.slice(idx + surf.length) : '';
+        const ds = pickDistinct(pool, x => T.surface(x.m), surf);
+        if (idx >= 0 && ds.length >= 3) {
+          return choice('Complete the sentence (in context)',
+            { fill: { before, after }, en: s.en, audio: s.m },
+            { jp: w.m }, ds.map(x => ({ jp: x.m })),
+            { level: s.level != null ? s.level : level, reveal: { jp: s.m, en: s.en }, key, mode: 'context' });
+        }
+      }
+      mode = 'jp2en';
+    }
     if (mode === 'jp2en' || mode === 'listen') {
       const ds = pickDistinct(pool, x => normEn(x.en), normEn(w.en));
       return choice(mode === 'listen' ? 'Listen — what does it mean?' : 'What does this mean?',
         mode === 'listen' ? { audio: w.m, hide: true } : { jp: w.m, audio: w.m },
-        { text: w.en }, ds.map(x => ({ text: x.en })), { level, reveal, key, speakChoice: false });
+        { text: w.en }, ds.map(x => ({ text: x.en })), { level, reveal, key, speakChoice: false, mode });
     }
     if (mode === 'en2jp') {
       const ds = pickDistinct(pool, x => T.surface(x.m), surf);
-      return choice('Choose the Japanese', { en: w.en }, { jp: w.m }, ds.map(x => ({ jp: x.m })), { level, reveal, key });
+      return choice('Choose the Japanese', { en: w.en }, { jp: w.m }, ds.map(x => ({ jp: x.m })), { level, reveal, key, mode });
     }
     if (mode === 'reading') {
+      // Find all readings for the same kanji spelling (homographs like 日本/角/今日) so we don't mark valid readings wrong.
+      const altReads = new Set([read.toLowerCase()]);
+      for (const x of R.words.values()) {
+        if (T.surface(x.m) === surf) altReads.add(T.reading(x.m).toLowerCase());
+      }
+      const isHomograph = altReads.size > 1;
       const near = pool.filter(x => Math.abs(T.reading(x.m).length - read.length) <= 1 && Kana.hasKanji(T.surface(x.m)));
-      const ds = pickDistinct(near.length >= 3 ? near : pool, x => T.reading(x.m), read);
-      return choice('How is this word read?', { jp: surf, noRomaji: true }, { text: read }, ds.map(x => ({ text: T.reading(x.m) })),
-        { level, reveal, key });
+      const ds = pickDistinct(near.concat(pool).filter(x => !altReads.has(T.reading(x.m).toLowerCase())), x => T.reading(x.m), read);
+      return choice('How is this word read?',
+        { jp: surf, noRomaji: true, en: isHomograph ? w.en : undefined },
+        { text: read }, ds.map(x => ({ text: T.reading(x.m) })),
+        { level, reveal, key, mode });
     }
     // type
     return {
       kind: 'type', label: 'Type it in Japanese', prompt: { en: w.en }, answers: [w.m], kana: true,
-      katakana: Kana.mostlyKatakana(read), level, reveal, key
+      katakana: Kana.mostlyKatakana(read), level, reveal, key, mode: 'type'
     };
   };
 
@@ -308,18 +402,19 @@
     const pref = poolChars && poolChars.length >= 4 ? poolChars.map(x => R.kana.get(x)).filter(Boolean).filter(x => x.c !== c) : [];
     const cands = [...shuffle(pref), ...shuffle(same)];
     const reveal = { jp: c, en: k.r };
-    if (mode === 'listen' && !JT.Audio.available) mode = 'k2r';
+    if (mode === 'listen' && !JT.Audio.available && JT.state.settings.ttsEngine !== 'voicevox') mode = 'k2r';
     if (mode === 'k2r') {
       const ds = pickDistinct(cands, x => x.r, k.r);
-      return choice('Which sound is this?', { jp: c, big: true, noRomaji: true, audio: c }, { text: k.r }, ds.map(x => ({ text: x.r })), { level: 0, reveal, key: 'k:' + c, speakChoice: false });
+      return choice('Which sound is this?', { jp: c, big: true, noRomaji: true, audio: c }, { text: k.r }, ds.map(x => ({ text: x.r })), { level: 0, reveal, key: 'k:' + c, speakChoice: false, mode });
     }
     if (mode === 'r2k' || mode === 'listen') {
-      const ds = pickDistinct(cands, x => x.c, c);
+      // Deduplicate by reading so じ/ぢ or ず/づ don't both appear as options for the same sound.
+      const ds = pickDistinct(cands, x => x.r, k.r);
       return choice(mode === 'listen' ? 'Which kana do you hear?' : 'Which kana is this?',
         mode === 'listen' ? { audio: c, hide: true } : { text: k.r, big: true },
-        { jp: c }, ds.map(x => ({ jp: x.c })), { level: 0, reveal, key: 'k:' + c, bigOpts: true, optRomaji: false });
+        { jp: c }, ds.map(x => ({ jp: x.c })), { level: 0, reveal, key: 'k:' + c, bigOpts: true, optRomaji: false, mode });
     }
-    return { kind: 'type', label: 'Type the romaji for this kana', prompt: { jp: c, big: true, noRomaji: true }, answers: [k.r], kana: false, level: 0, reveal, key: 'k:' + c };
+    return { kind: 'type', label: 'Type the romaji for this kana', prompt: { jp: c, big: true, noRomaji: true }, answers: [k.r], kana: false, level: 0, reveal, key: 'k:' + c, mode: 'type' };
   };
 
   const firstMeanings = m => String(m).split(', ').slice(0, 2).join(', ');
@@ -331,15 +426,31 @@
     const pk = poolKeys && poolKeys.length > 6 ? poolKeys.map(x => x.slice(2)) : [...R.kanji.keys()].filter(x => Math.abs(R.kanji.get(x).jlpt - k.jlpt) <= 1);
     const cands = shuffle(pk.filter(x => x !== c)).map(x => R.kanji.get(x)).filter(Boolean);
     const reveal = { jp: c, en: firstMeanings(k.meaning) + (k.on ? ' · ' + k.on : '') + (k.kun ? ' · ' + k.kun : '') };
-    const examples = k.ex.filter(e => T.surface(e[0]).includes(c) && T.surface(e[0]).length > 1);
+    let examples = k.ex.filter(e => T.surface(e[0]).includes(c) && T.surface(e[0]).length > 1);
+    if (!examples.length) examples = k.ex.filter(e => T.surface(e[0]).includes(c));
+    if (!examples.length) {
+      for (const w of R.words.values()) {
+        if (T.surface(w.m).includes(c) && w.m.includes('[')) {
+          examples.push([w.m, w.en.split(/[;,]/)[0]]);
+          if (examples.length >= 3) break;
+        }
+      }
+    }
+    if (mode === 'write' && JT.STROKES && JT.STROKES[c]) {
+      return {
+        kind: 'write', label: 'Write this kanji from memory',
+        prompt: { text: firstMeanings(k.meaning), en: (k.on ? 'On: ' + k.on : '') + (k.on && k.kun ? ' · ' : '') + (k.kun ? 'Kun: ' + k.kun : '') },
+        char: c, level, reveal, key: 'j:' + c, mode: 'write'
+      };
+    }
     if (mode === 'reading' && !examples.length) mode = 'meaning';
     if (mode === 'meaning') {
       const ds = pickDistinct(cands, x => firstMeanings(x.meaning), firstMeanings(k.meaning));
-      return choice('What does this kanji mean?', { jp: c, big: true, noRomaji: true }, { text: firstMeanings(k.meaning) }, ds.map(x => ({ text: firstMeanings(x.meaning) })), { level, reveal, key: 'j:' + c });
+      return choice('What does this kanji mean?', { jp: c, big: true, noRomaji: true }, { text: firstMeanings(k.meaning) }, ds.map(x => ({ text: firstMeanings(x.meaning) })), { level, reveal, key: 'j:' + c, mode });
     }
     if (mode === 'kanji') {
       const ds = pickDistinct(cands, x => x.c, c);
-      return choice('Which kanji means…', { text: firstMeanings(k.meaning) }, { jp: c }, ds.map(x => ({ jp: x.c })), { level, reveal, key: 'j:' + c, bigOpts: true, optRomaji: false });
+      return choice('Which kanji means…', { text: firstMeanings(k.meaning) }, { jp: c }, ds.map(x => ({ jp: x.c })), { level, reveal, key: 'j:' + c, bigOpts: true, optRomaji: false, mode });
     }
     const ex = pick(examples);
     const read = T.reading(ex[0]);
@@ -349,7 +460,7 @@
     // similar-length readings first, topped up from the rest when they repeat
     const ds = pickDistinct(near.concat(shuffle(others)), x => x, read);
     return choice('How do you read this word?', { jp: T.surface(ex[0]), big: false, noRomaji: true, en: ex[1] }, { text: read }, ds.map(x => ({ text: x })),
-      { level, reveal: { jp: ex[0], en: ex[1] }, key: 'j:' + c });
+      { level, reveal: { jp: ex[0], en: ex[1] }, key: 'j:' + c, mode: 'reading' });
   };
 
   G.grammar = function (id, mode, poolIds) {
@@ -440,10 +551,11 @@
       const w = R.item(key);
       if (!w) return null;
       const hasK = Kana.hasKanji(T.surface(w.m));
+      const hasCtx = R.sentencesForWord && R.sentencesForWord(key).length > 0;
       let mode;
       if (b <= 1) mode = r < 0.75 ? 'jp2en' : 'listen';
-      else if (b <= 3) mode = r < 0.4 ? 'en2jp' : r < 0.65 ? 'listen' : hasK ? 'reading' : 'jp2en';
-      else mode = r < 0.35 ? 'type' : r < 0.6 && hasK ? 'reading' : r < 0.8 ? 'en2jp' : 'listen';
+      else if (b <= 3) mode = hasCtx && r < 0.28 ? 'context' : r < 0.52 ? 'en2jp' : r < 0.75 ? 'listen' : hasK ? 'reading' : 'jp2en';
+      else mode = r < 0.32 ? 'type' : hasCtx && r < 0.5 ? 'context' : r < 0.68 && hasK ? 'reading' : r < 0.85 ? 'en2jp' : 'listen';
       return G.word(key, mode, opts.pool);
     }
     return null;

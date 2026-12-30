@@ -29,6 +29,7 @@ for (const c of JT.CONVOS) {
   if (convoIds.has(c.id)) W('convo ' + c.id, 'duplicate id');
   convoIds.add(c.id);
   for (const st of c.script) {
+    if (st[0] === 'go' && !c.script.some(x => x[0] === 'label' && x[1] === st[1])) W('convo ' + c.id, 'missing go label ' + st[1]);
     if (st[0] === 'u') for (const o of st[1]) {
       if (o.length < 3) W('convo ' + c.id, 'short option ' + o[0]);
       if (o[5] && !c.script.some(x => x[0] === 'label' && x[1] === o[5])) W('convo ' + c.id, 'missing label ' + o[5]);

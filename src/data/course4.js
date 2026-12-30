@@ -442,6 +442,24 @@ JT.addLevel({
         ]
       },
       note: { t: 'Theme-park culture', x: 'At Tokyo Disney Resort and Universal Studios Japan, friends often wear matching outfits (<b>おそろいコーデ</b>), buy themed snacks and wait patiently in long, orderly lines — queuing is a national skill!' },
+      reading: {
+        title: 'テーマパーク の 一日[いちにち]',
+        text: [
+          '昨日[きのう] は 友[とも]だち と テーマパーク に 行[い]きました。 朝[あさ] 9時[くじ] に 駅[えき] で 会[あ]って、 いっしょ に 入[はい]りました。',
+          'ジェットコースター は 1時間[いちじかん] 並[なら]びました が、 待[ま]っている 間[あいだ] も たくさん 話[はな]して 楽[たの]しかった です。',
+          'お昼[ひる] は パン を 食[た]べました。 写真[しゃしん] も たくさん 撮[と]りました。 また 行[い]きたい です。'
+        ],
+        en: [
+          'Yesterday I went to a theme park with a friend. We met at the station at 9 AM and went in together.',
+          'We lined up for an hour for the roller coaster, but we talked a lot while waiting and had fun.',
+          'For lunch we ate bread. We also took lots of photos. I want to go again.'
+        ],
+        q: [
+          ['Where did they meet in the morning?', 'At the station', 'At the park entrance', 'At a cafe', 'At home'],
+          ['How long did they wait for the roller coaster?', 'One hour', 'Two hours', 'Thirty minutes', 'Ten minutes'],
+          ['What did they do while waiting?', 'Talked a lot', 'Slept on a bench', 'Ate lunch', 'Went shopping']
+        ]
+      },
       ex: [
         { mc: '"Please don\'t eat here." (sign rule, polite)', a: 'ここ で 食[た]べないで ください。', o: ['ここ で 食[た]べて ください。', 'ここ で 食[た]べなくても いい です。', 'ここ で 食[た]べても いい です か。'] },
         { resp: 'ジェットコースター に 乗[の]る？', npcEn: '(friend) Wanna ride the roller coaster?', a: 'うん、 乗[の]る！', o: ['はい、 乗[の]ります で ございます。', 'うん、 乗[の]って ください。'] },
