@@ -434,6 +434,24 @@ JT.addLevel({
         ]
       },
       note: { t: 'Moving-in etiquette', x: 'When moving into a new home, people visit the neighbors with a small gift (towels or sweets) — <b>引っ越しの挨拶</b>. Garbage sorting rules are strict and vary by city: burnable, non-burnable, plastics, cans, bottles, PET… Your city office gives you a chart.' },
+      reading: {
+        title: '山田[やまだ]さん の うち',
+        text: [
+          'こんにちは。 エマ です。 あたらしい アパート は 駅[えき] の ちかく です。',
+          '隣[となり] の 人[ひと] は 山田[やまだ]さん です。 山田[やまだ]さん は 先生[せんせい] です。',
+          'ごみ は 月曜日[げつようび] と 木曜日[もくようび] です。 朝[あさ] の 八時[はちじ] まで です。'
+        ],
+        en: [
+          'Hello. I am Emma. My new apartment is near the station.',
+          'The person next door is Mr./Ms. Yamada. Yamada is a teacher.',
+          'Garbage day is Monday and Thursday. It is until 8 o\'clock in the morning.'
+        ],
+        q: [
+          ['Where is Emma\'s new apartment?', 'Near the station', 'Next to the school', 'Far from the station', 'Inside a department store'],
+          ['What is Yamada\'s job?', 'Teacher', 'Doctor', 'Student', 'Station staff'],
+          ['Which days are garbage days?', 'Monday and Thursday', 'Tuesday and Friday', 'Every morning', 'Saturday and Sunday']
+        ]
+      },
       ex: [
         { resp: 'はじめまして。 山田[やまだ] です。', npcEn: 'Nice to meet you. I\'m Yamada.', a: 'はじめまして。 エマ です。 よろしく おねがいします。', o: ['山田[やまだ] さん です か。 わかりません。', 'おやすみなさい。'] },
         { fill: 'ごみ は 月曜日[げつようび] ＿ 木曜日[もくようび] です。', a: 'と', o: ['の', 'も'], en: 'Garbage day is Monday and Thursday.' },

@@ -145,7 +145,37 @@
     return ks.every(c => JT.isKnownKanji && JT.isKnownKanji(c));
   }
 
-  // opts: furigana ('always' | 'smart' | 'never'), spacing (bool), level (content level), noTargets
+  // Checks a typed answer (romaji, kana, kanji IME, or mixed kana+kanji) against course markup.
+  function matchesTyped(input, markup) {
+    const norm = s => String(s || '').replace(/[\s。、，．,.!?！？「」『』・～~…"'()（）]/g, '').trim();
+    const rawIn = norm(input);
+    const rawSurf = norm(stripTargets(surface(markup)));
+    const read = reading(markup);
+    if (!rawIn) return { exact: false, sim: 0 };
+    if (rawSurf && rawIn === rawSurf) return { exact: true, sim: 1 };
+    const pIn = K.phonetic(rawIn);
+    const pRead = K.phonetic(read);
+    if (pIn && pIn === pRead) return { exact: true, sim: 1 };
+    let bestSim = Math.max(
+      K.similarity(rawIn, read),
+      rawSurf ? 1 - K.levenshtein(rawIn, rawSurf) / Math.max(rawIn.length, rawSurf.length, 1) : 0
+    );
+    // Support mixed kana+kanji input by replacing known kanji segments from the target markup with their readings.
+    if (K.hasKanji(rawIn)) {
+      const segs = [];
+      for (const tok of parse(markup)) for (const s of tok) if (s.r != null && K.hasKanji(s.b)) segs.push([s.b, s.r]);
+      segs.sort((a, b) => b[0].length - a[0].length);
+      let mixed = rawIn;
+      for (const [b, r] of segs) mixed = mixed.split(b).join(r);
+      if (mixed !== rawIn) {
+        if (K.phonetic(mixed) === pRead) return { exact: true, sim: 1 };
+        bestSim = Math.max(bestSim, K.similarity(mixed, read));
+      }
+    }
+    return { exact: false, sim: bestSim };
+  }
+
+  // opts: furigana ('always' | 'smart' | 'never'), spacing (bool), level (content level), noTargets, interactive
   function html(m, opts = {}) {
     const set = (JT.state && JT.state.settings) || {};
     const fur = opts.furigana || set.furigana || 'smart';
@@ -169,6 +199,14 @@
         }
       }
       if (open) inner += '</span>';
+      if (opts.interactive) {
+        const surf = segSurface(segs);
+        const core = surf.replace(/^[～〜。、？！?!.,「」『』…・()（）/／→]+|[～〜。、？！?!.,「」『』…・()（）/／→]+$/g, '');
+        if (core && K.hasJapanese(core)) {
+          const rd = segReading(segs).replace(/^[～〜。、？！?!.,「」『』…・()（）/／→]+|[～〜。、？！?!.,「」『』…・()（）/／→]+$/g, '');
+          return `<span class="tok" data-surf="${esc(core)}" data-read="${esc(rd)}">${inner}</span>`;
+        }
+      }
       return inner;
     });
     return parts.join(opts.keepSpaces ? ' ' : spacing ? '<span class="gap"></span>' : '');
@@ -197,5 +235,5 @@
     return stripTargets(m).trim().split(/\s+/).filter(Boolean);
   }
 
-  JT.T = { parse, surface, reading, words, romaji, ttsText, ttsReading, ttsSsml, ttsToken, html, el, esc, kanaHtml, splitTarget, rawTokens, stripTargets, plain };
+  JT.T = { parse, surface, reading, words, romaji, ttsText, ttsReading, ttsSsml, ttsToken, matchesTyped, html, el, esc, kanaHtml, splitTarget, rawTokens, stripTargets, plain };
 })();

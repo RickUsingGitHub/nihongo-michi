@@ -463,6 +463,24 @@ JT.addLevel({
         ]
       },
       note: { t: 'Ryokan vs. business hotel', x: 'In a <b>旅館</b> you sleep on futons laid on tatami, wear a <b>浴衣</b>, and dinner is often a multi-course <b>懐石</b> meal. <b>ビジネスホテル</b> are small, spotless and cheap — perfect for travelers. Many hotels will keep your luggage before check-in.' },
+      reading: {
+        title: '箱根[はこね] の 旅館[りょかん]',
+        text: [
+          '先週[せんしゅう] の 日曜日[にちようび]、 家族[かぞく] と 箱根[はこね] の 小[ちい]さい 旅館[りょかん] に 泊[と]まりました。',
+          '部屋[へや] は とても 静[しず]か で、 窓[まど] から 大[おお]きい 山[やま] と 川[かわ] が 見[み]えました。',
+          '朝[あさ]ご飯[はん] は 7時[しちじ] 半[はん] から で、 温[あたた]かい 魚[さかな] と おみそ汁[しる] が 本当[ほんとう] に おいしかった です。'
+        ],
+        en: [
+          'Last Sunday, I stayed at a small ryokan in Hakone with my family.',
+          'The room was very quiet, and from the window we could see a big mountain and river.',
+          'Breakfast started at 7:30, and the warm fish and miso soup were truly delicious.'
+        ],
+        q: [
+          ['What could they see from the window?', 'A big mountain and river', 'A busy train station', 'The ocean and boats', 'Tall office buildings'],
+          ['What time did breakfast start?', '7:30', '7:00', '8:00', '8:30'],
+          ['How was the room?', 'Very quiet', 'Very noisy', 'Cold and dark', 'Expensive and small']
+        ]
+      },
       ex: [
         { resp: 'チェックイン です か。', npcEn: 'Checking in?', a: 'はい。 予約[よやく] した スミス です。', o: ['はい、 チェックアウト です。', 'いいえ、 予約[よやく] が ほしい です。'] },
         { mc: '"I\'d like to leave my luggage."', a: '荷物[にもつ] を 預[あず]けたい です。', o: ['荷物[にもつ] が ほしい です。', '荷物[にもつ] を 預[あず]けます か。', '荷物[にもつ] は 大[おお]きい です。'] },

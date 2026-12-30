@@ -15,7 +15,7 @@
       title,
       steps: shuffle(keys).map(k => ({ ex: () => JT.Ex.G.forItem(k), key: k })),
       xpPerCorrect: 1,
-      grade: (k, ok) => { JT.SRS.grade(k, ok); JT.Store.save(); },
+      grade: (k, ok, meta) => { JT.SRS.grade(k, ok, meta); JT.Store.save(); },
       onExit: () => { JT.refreshNav(); JT.go('review'); },
       onFinish: (res, stage) => {
         JT.Store.addXP(5);
@@ -23,13 +23,18 @@
         JT.refreshNav();
         const wrong = res.results.filter(r => !r.correct).map(r => r.key).filter(Boolean);
         const up = res.results.filter(r => r.correct).length;
+        const promoted = res.results.filter(r => {
+          if (!r.correct || !r.key || !before[r.key]) return false;
+          const s0 = JT.SRS.stageOf(before[r.key]), s1 = JT.SRS.stageOf(JT.SRS.box(r.key));
+          return s0 && s1 && s0.id !== s1.id;
+        }).length;
         JT.ui.clear(stage);
         stage.appendChild(h('div.done-wrap',
           JT.ui.mascot({ size: 120, say: res.score >= 0.9 ? ['かんぺき！', 'Perfect memory!'] : res.score >= 0.7 ? ['おつかれさま！', 'Nice work — see you next review.'] : ['だいじょうぶ！', 'No worries — the tricky ones come back sooner.'] }),
           h('h1', 'Review done!'),
           h('div.done-stats',
             h('div.stat', h('b', Math.round(res.score * 100) + '%'), h('span', 'accuracy')),
-            h('div.stat', h('b', up), h('span', 'moved up a stage')),
+            h('div.stat', h('b', up), h('span', promoted ? `remembered (${promoted} new stage)` : 'remembered')),
             h('div.stat', h('b', wrong.length), h('span', 'to see again soon'))),
           wrong.length ? h('div.card', { style: { maxWidth: '620px', margin: '0 auto 18px', textAlign: 'left' } },
             h('div.step-label', 'Items to focus on'),
@@ -118,14 +123,123 @@
     });
   }
 
+  // ---------- hands-free audio loop (commute / shadowing mode) ----------
+  function startAudioLoop(keys) {
+    keys = (keys || []).filter(k => R.item(k));
+    if (!keys.length) { JT.ui.toast('No items available for audio loop.'); return; }
+    if (!JT.Audio.available && JT.state.settings.ttsEngine !== 'voicevox') {
+      JT.ui.toast('Turn on Japanese audio first — see Settings → Audio.');
+      return;
+    }
+    let idx = 0, running = true, paused = false;
+    const jpEl = h('div.big-jp', { style: { minHeight: '64px' } });
+    const enEl = h('div.en', { style: { fontSize: '20px', minHeight: '28px' } });
+    const stepEl = h('div.small.muted', '');
+    const progEl = h('div.tiny.muted', '');
+    const pauseBtn = h('button.btn', { type: 'button' }, 'Pause');
+    const skipBtn = h('button.btn', { type: 'button' }, 'Next →');
+    const trickyBtn = h('button.btn.sm', { type: 'button' }, 'Mark tricky');
+    let m;
+    const closeAll = () => { running = false; JT.Audio.stop(); };
+    m = JT.ui.modal([
+      h('div.step-label', '🎧 Hands-Free Audio Loop'),
+      h('div.center', { style: { padding: '16px 0' } },
+        progEl, jpEl, enEl, stepEl,
+        h('div.row', { style: { justifyContent: 'center', marginTop: '20px', gap: '10px' } },
+          pauseBtn, skipBtn, trickyBtn))
+    ], { onClose: closeAll });
+
+    const wait = ms => new Promise(res => setTimeout(res, ms));
+    const itemText = k => {
+      const it = R.item(k);
+      if (!it) return null;
+      if (k[0] === 'w') return { jp: it.m, en: it.en };
+      if (k[0] === 'k') return { jp: it.c, en: 'kana: ' + it.r };
+      if (k[0] === 'j') return { jp: it.ex && it.ex[0] ? it.ex[0][0] : it.c, en: it.meaning.split(', ')[0] };
+      if (k[0] === 'g') return { jp: it.e && it.e[0] ? it.e[0][0] : it.t, en: it.e && it.e[0] ? it.e[0][1] : (it.m || '') };
+      return null;
+    };
+    let jump = false;
+    pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? 'Resume' : 'Pause'; if (paused) JT.Audio.stop(); };
+    skipBtn.onclick = () => { jump = true; JT.Audio.stop(); };
+    trickyBtn.onclick = () => {
+      const k = keys[idx];
+      if (k && JT.state.srs[k]) { JT.state.srs[k].l = (JT.state.srs[k].l || 0) + 1; JT.Store.save(); JT.ui.toast('Marked as tricky — it will come back sooner.'); }
+    };
+
+    (async () => {
+      while (running && idx < keys.length) {
+        while (paused && running) await wait(200);
+        if (!running) break;
+        jump = false;
+        const k = keys[idx];
+        const info = itemText(k);
+        if (!info) { idx++; continue; }
+        progEl.textContent = `${idx + 1} / ${keys.length}`;
+        jpEl.innerHTML = T.html(info.jp, { furigana: 'smart' });
+        enEl.textContent = '';
+        stepEl.textContent = 'Listen & recall…';
+        await JT.Audio.speak(info.jp, { silent: true });
+        if (!running) break;
+        if (!jump) {
+          await wait(1600);
+          if (!running || paused) continue;
+          if (!jump) {
+            stepEl.textContent = 'Slow repeat — shadow out loud!';
+            await JT.Audio.speak(info.jp, { slow: true, silent: true });
+          }
+        }
+        if (!running) break;
+        if (!jump) {
+          enEl.textContent = info.en;
+          stepEl.textContent = 'Meaning';
+          await wait(1500);
+        }
+        idx++;
+      }
+      if (running) { stepEl.textContent = '✓ Audio loop complete!'; }
+    })();
+  }
+
+  // ---------- leech management modal ----------
+  function showLeechModal(leeches) {
+    const body = h('div.stack', { style: { gap: '10px' } });
+    for (const k of leeches.slice(0, 20)) {
+      const it = R.item(k);
+      if (!it) continue;
+      const lapses = (JT.state.srs[k] && JT.state.srs[k].l) || 0;
+      const noteInp = h('input', { type: 'text', value: JT.SRS.getNote(k), placeholder: 'Add a personal memory hook…' });
+      const saveBtn = h('button.btn.sm', { type: 'button', onclick: () => { JT.SRS.setNote(k, noteInp.value); JT.ui.toast('Saved note.'); } }, 'Save');
+      const meaning = k[0] === 'w' ? it.en : k[0] === 'j' ? it.meaning.split(', ').slice(0, 2).join(', ') : k[0] === 'k' ? it.r : (it.m || '');
+      let extra = null;
+      if (k[0] === 'j' && JT.KANJICOMP && JT.KANJICOMP[k.slice(2)] && JT.KANJICOMP[k.slice(2)][1].length) {
+        extra = h('div.tiny.muted', 'Similar: ' + JT.KANJICOMP[k.slice(2)][1].join(' '));
+      }
+      body.appendChild(h('div.card.flat', { style: { padding: '12px 14px' } },
+        h('div.row.between', h('div', h('b.jp', { style: { fontSize: '20px', marginRight: '8px' } }, R.label(k)), h('span.muted.small', meaning)),
+          h('span.pill.red', `${lapses} misses`)),
+        extra,
+        h('div.row', { style: { marginTop: '8px', flexWrap: 'nowrap', gap: '6px' } }, noteInp, saveBtn)));
+    }
+    JT.ui.modal([
+      h('h2', 'Tricky items & memory hooks'),
+      h('p.muted.small', 'Items you have missed 4+ times. Add a short personal hook — it appears whenever you miss that item again.'),
+      body
+    ], { wide: true });
+  }
+
   // ---------- page ----------
   function page() {
     const due = JT.SRS.due();
     const byType = {};
     for (const k of due) byType[k[0]] = (byType[k[0]] || 0) + 1;
     const counts = JT.SRS.counts();
+    const leeches = JT.SRS.leeches ? JT.SRS.leeches(4) : [];
     const pg = h('div.page');
-    pg.appendChild(h('div.page-head', h('div', h('h1', 'Review & Learn'), h('div.sub', 'Spaced repetition shows each item just before you would forget it.'))));
+    pg.appendChild(h('div.page-head', h('div', h('h1', 'Review & Learn'), h('div.sub', 'Spaced repetition shows each item just before you would forget it.')),
+      h('div.row',
+        h('button.btn', { type: 'button', onclick: () => startAudioLoop(due.length ? due.slice(0, 20) : JT.SRS.weakest(15)) }, '🎧 Audio loop'),
+        h('button.btn.blue', { type: 'button', onclick: () => JT.go('drills') }, icon('bolt'), 'Practice gym'))));
 
     const nextT = JT.SRS.nextDue();
     const hero = h('div.card.review-hero', { style: { display: 'flex', gap: '24px', alignItems: 'center', padding: '22px 26px' } },
@@ -137,6 +251,18 @@
       due.length ? h('button.btn.primary.lg', { type: 'button', onclick: startDue }, icon('review'), 'Start review') :
         h('button.btn.lg', { type: 'button', onclick: () => practiceWeak() }, 'Extra practice'));
     pg.appendChild(hero);
+
+    // leech rescue card
+    if (leeches.length) {
+      pg.appendChild(h('div.card.leech-card', { style: { marginTop: '14px' } },
+        h('div.row.between',
+          h('div', h('b', `🩹 ${leeches.length} tricky item${leeches.length > 1 ? 's' : ''} (leeches)`),
+            h('div.small.muted', 'Items missed 4 or more times. Drill them or add a personal memory hook.')),
+          h('div.row',
+            h('button.btn.sm', { type: 'button', onclick: () => showLeechModal(leeches) }, 'Edit notes'),
+            h('button.btn.sm.primary', { type: 'button', onclick: () => startReview(leeches.slice(0, 15), 'Tricky items drill') }, 'Drill leeches'))),
+        h('div', { style: { marginTop: '10px' } }, leeches.slice(0, 10).map(itemChip))));
+    }
 
     // stage distribution
     if (counts.total) {
@@ -173,5 +299,5 @@
     return pg;
   }
 
-  JT.Review = { startReview, startDue, learnNew, practiceWeak, page, itemChip };
+  JT.Review = { startReview, startDue, startAudioLoop, learnNew, practiceWeak, page, itemChip };
 })();

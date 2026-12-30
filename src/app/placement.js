@@ -9,9 +9,14 @@
   function fromPool(q, level, sec) {
     const [prompt, jp, a, ...ds] = q;
     const opts = shuffle([a, ...ds]);
+    const mapped = opts.map(optOf);
+    const seen = new Set();
+    let dup = false;
+    for (const o of mapped) if (o.jp != null) { const s = T.surface(o.jp); if (seen.has(s)) dup = true; seen.add(s); }
     return {
       kind: 'choice', label: sec || 'Question', prompt: { text: prompt, jp: jp || undefined, noRomaji: true },
-      opts: opts.map(optOf), ans: opts.indexOf(a), level: Math.max(level, 2), reveal: Kana.hasJapanese(a) ? { jp: a } : { en: a }, sec
+      opts: mapped, ans: opts.indexOf(a), level: Math.max(level, 2), reveal: Kana.hasJapanese(a) ? { jp: a } : { en: a }, sec,
+      ...(dup ? { optFurigana: 'always' } : {})
     };
   }
 
@@ -237,6 +242,29 @@
         const opts = shuffle([a, ...ds]);
         steps.push({ ex: { kind: 'choice', sec: '読解 · Reading', label: '読解 · ' + L.reading.title, prompt: { text: question }, opts: opts.map(optOf), ans: opts.indexOf(a), level: L.level, reveal: Kana.hasJapanese(a) ? { jp: a } : { en: a } } });
       }
+    }
+    // listening comprehension (聴解) when audio is available
+    if (JT.Audio && (JT.Audio.available || JT.state.settings.ttsEngine === 'voicevox')) {
+      const listenPool = sample(words, 4).map(k => {
+        const q = JT.Ex.G.word(k, 'listen', words);
+        if (q) { q.sec = '聴解 · Listening'; q.label = '聴解 · Listen and choose the meaning'; }
+        return q;
+      }).filter(Boolean);
+      const dialogs = R.lessons.filter(L => levels.includes(L.level) && L.dialog && L.dialog.lines && L.dialog.lines.length >= 2);
+      for (const L of sample(dialogs, 2)) {
+        const line = pick(L.dialog.lines);
+        const otherLines = R.lessons.filter(X => levels.includes(X.level) && X.dialog && X.id !== L.id).flatMap(X => X.dialog.lines);
+        const ds = shuffle(otherLines.map(x => x[2]).filter(e => e && e !== line[2])).slice(0, 3);
+        if (line && line[1] && line[2] && ds.length >= 3) {
+          const opts = shuffle([line[2], ...ds]);
+          listenPool.push({
+            kind: 'choice', sec: '聴解 · Listening', label: '聴解 · What did the speaker say?',
+            prompt: { audio: line[1], hide: true }, opts: opts.map(x => ({ text: x })), ans: opts.indexOf(line[2]),
+            level: L.level, reveal: { jp: line[1], en: line[2] }, speakChoice: false
+          });
+        }
+      }
+      for (const q of listenPool) steps.push({ ex: q });
     }
     runExam({
       title: `JLPT N${jlpt} mock exam`,

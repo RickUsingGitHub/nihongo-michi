@@ -74,9 +74,11 @@
       h('button.btn' + (due ? '.primary' : ''), { type: 'button', onclick: () => (due ? JT.Review.startDue() : JT.go('review')) }, due ? 'Review now' : 'Open reviews')));
     const convo = (next && next.convo && R.convoById.get(next.convo)) || pick(JT.CONVOS.filter(c => R.levelUnlocked(c.level))) || JT.CONVOS[0];
     if (convo) {
-      grid.appendChild(h('div.card', h('h3', { style: { margin: 0 } }, '💬 Role-play'),
+      grid.appendChild(h('div.card', h('h3', { style: { margin: 0 } }, '💬 Role-play & Gym'),
         h('div.scene-card', { style: { margin: '10px 0' } }, h('div.scene-emoji', convo.icon), h('div', h('b', convo.title), h('div.small.muted', convo.scene))),
-        h('button.btn', { type: 'button', onclick: () => JT.Convo.start(convo) }, 'Start conversation')));
+        h('div.row', { style: { gap: '8px' } },
+          h('button.btn', { type: 'button', onclick: () => JT.Convo.start(convo) }, 'Start conversation'),
+          h('button.btn.ghost.sm', { type: 'button', onclick: () => JT.go('drills') }, icon('bolt'), 'Gym'))));
     }
     const jl = lvl ? lvl.jlpt : 5;
     const dp = R.deckProgress('w', jl);
@@ -126,7 +128,7 @@
           h('div.small.muted', lv.desc)),
         h('div.stack', { style: { alignItems: 'flex-end', gap: '6px' } },
           h('span.small.muted', `${done} / ${lv.lessons.length} lessons`),
-          h('button.btn.sm' + (test && test.passed ? '.good' : ''), { type: 'button', onclick: () => JT.Tests.levelTest(lv.n) },
+          h('button.btn.sm' + (test && test.passed ? '.good' : ''), { type: 'button', onclick: () => JT.Tests.levelTest(!unlocked && lv.n > 0 ? lv.n - 1 : lv.n) },
             test && test.passed ? '✓ Level test passed' : unlocked ? 'Level test' : 'Test out of earlier level'))));
       if (lv.cando) {
         sec.appendChild(h('details', { style: { margin: '-4px 0 12px 70px' } }, h('summary.small', { style: { cursor: 'pointer', color: 'var(--muted)' } }, 'What you will be able to do'),
@@ -174,13 +176,14 @@
       h('div.stat', h('b', st.xp), h('span', 'total XP')),
       h('div.stat', h('b', acc + '%'), h('span', 'answer accuracy'))));
 
-    // heatmap
+    // heatmap (always aligned Sun–Sat and including today)
     pg.appendChild(h('h2', 'Study activity'));
     const heat = h('div.heat');
-    const start = new Date();
-    start.setDate(start.getDate() - 7 * 20 + 1 - start.getDay());
-    for (let i = 0; i < 7 * 20; i++) {
-      const d = new Date(start); d.setDate(start.getDate() + i);
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - 7 * 19);
+    const totalDays = 7 * 19 + today.getDay() + 1;
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       const xp = st.days[JT.Store.dayKey(d)] || 0;
       const lvl = xp === 0 ? '' : xp < 20 ? 'l1' : xp < 50 ? 'l2' : xp < 120 ? 'l3' : 'l4';
       heat.appendChild(h('i' + (lvl ? '.' + lvl : ''), { title: `${JT.Store.dayKey(d)}: ${xp} XP` }));
@@ -296,6 +299,28 @@
         h('div.row', window.api ? h('button.btn.blue', { type: 'button', onclick: () => window.api.openSpeechSettings() }, 'Open Speech settings') : null,
           h('button.btn', { type: 'button', onclick: async () => { const ok = await JT.Audio.init(); JT.ui.toast(ok ? 'Japanese voice found! 🎉' : 'Still no Japanese voice — it can take a few minutes to install.'); JT.go('settings'); } }, 'Check again'))));
     }
+    // Optional local VOICEVOX neural TTS hook
+    const vvUrlInp = h('input', { type: 'text', value: s.voicevoxUrl || 'http://127.0.0.1:50021', style: { width: '210px' } });
+    vvUrlInp.onchange = () => { s.voicevoxUrl = vvUrlInp.value.trim() || 'http://127.0.0.1:50021'; save(); };
+    const vvSpeakerSel = h('select', { style: { width: '220px' } }, h('option', { value: s.voicevoxSpeaker || 3 }, `Speaker #${s.voicevoxSpeaker || 3}`));
+    vvSpeakerSel.onchange = () => { s.voicevoxSpeaker = Number(vvSpeakerSel.value) || 3; save(); };
+    const loadVV = async () => {
+      const list = await JT.Audio.voicevoxSpeakers(vvUrlInp.value.trim());
+      if (!list.length) { JT.ui.toast('Could not reach VOICEVOX at ' + vvUrlInp.value.trim() + '. Make sure it is running locally.'); return; }
+      JT.ui.clear(vvSpeakerSel);
+      for (const sp of list) vvSpeakerSel.appendChild(h('option', { value: sp.id, selected: sp.id === (s.voicevoxSpeaker || 3) }, sp.name));
+      JT.ui.toast(`Found ${list.length} VOICEVOX voice styles!`);
+    };
+    audioCard.append(
+      row('Speech engine', 'Use free built-in voices, or connect a local VOICEVOX engine (127.0.0.1:50021) for neural pitch-accurate audio.',
+        seg('ttsEngine', [['default', 'Built-in'], ['voicevox', 'VOICEVOX']], () => JT.go('settings'))));
+    if (s.ttsEngine === 'voicevox') {
+      audioCard.append(
+        row('VOICEVOX URL', 'Must be a local address (http://127.0.0.1 or localhost).',
+          h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, vvUrlInp, h('button.btn.sm', { type: 'button', onclick: loadVV }, 'Detect'))),
+        row('VOICEVOX speaker', null, h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, vvSpeakerSel,
+          h('button.btn.sm', { type: 'button', onclick: () => JT.Audio.speak('こんにちは。日本語の勉強、がんばりましょう！') }, 'Test'))));
+    }
     audioCard.append(
       row('Autoplay audio', 'Play words and prompts automatically', sw('autoplay')),
       row('Sound effects', null, sw('sfx')));
@@ -313,7 +338,14 @@
     file.onchange = async () => {
       const f = file.files[0];
       if (!f) return;
-      try { JT.Store.importJson(await f.text()); JT.ui.toast('Progress imported.'); JT.go('home'); }
+      try {
+        JT.Store.importJson(await f.text());
+        R.syncExtraWords && R.syncExtraWords(JT.state.extraWords);
+        JT.applyTheme();
+        JT.refreshNav();
+        JT.ui.toast('Progress imported.');
+        JT.go('home');
+      }
       catch (e) { JT.ui.toast('Import failed: ' + e.message); }
     };
     pg.appendChild(h('div.card.flat', { style: { padding: 0 } },
@@ -347,10 +379,12 @@
 
   function exportProgress() {
     const blob = new Blob([JSON.stringify(JT.state, null, 1)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `nihongo-michi-progress-${JT.Store.dayKey()}.json` });
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: `nihongo-michi-progress-${JT.Store.dayKey()}.json` });
     document.body.appendChild(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // ---------------- learner picker ----------------
@@ -521,7 +555,7 @@
   // Every button that starts a Google sign-in looks the same (Google's branding rules).
   const googleButton = (onclick, label = 'Continue with Google') => h('button.btn.google', { type: 'button', onclick }, googleMark(), label);
   // The privacy policy, from the web app or (in the browser) from the desktop app.
-  const PRIVACY_URL = 'https://rickusinggithub.github.io/privacy.html';
+  const PRIVACY_URL = 'https://rickusinggithub.github.io/nihongo-michi/privacy.html';
   const privacyLink = (label = 'Privacy policy') => h('a', {
     href: PRIVACY_URL, target: '_blank', rel: 'noopener',
     onclick: e => { if (window.api && window.api.openPrivacy) { e.preventDefault(); window.api.openPrivacy(); } }

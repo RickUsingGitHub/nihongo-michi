@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com http://127.0.0.1:50021 http://localhost:50021">
   <title>Nihongo Michi</title>
   <meta name="google-site-verification" content="x8FVSKoQPyIeiQngc7x5ttRMgmPkxks7OyimwvYFBns" />
   <meta name="description" content="Learn real-world Japanese from zero to JLPT N1.">
@@ -51,6 +51,7 @@
   <script src="lib/platform.js"></script>
   <script src="lib/kana.js"></script>
   <script src="lib/text.js"></script>
+  <script src="lib/conjugate.js"></script>
   <script src="lib/store.js"></script>
   <script src="lib/srs.js"></script>
   <script src="lib/audio.js"></script>
@@ -62,7 +63,9 @@
   <!-- generated datasets (see tools/build-data.js) -->
   <script src="data/gen/vocab.js"></script>
   <script src="data/gen/kanjidb.js"></script>
+  <script src="data/gen/kanjicomp.js"></script>
   <script src="data/gen/strokes.js"></script>
+  <script src="data/pitch.js"></script>
 
   <!-- course content -->
   <script src="data/kana.js"></script>
@@ -93,6 +96,7 @@
   <script src="app/cards.js"></script>
   <script src="app/lesson.js"></script>
   <script src="app/review.js"></script>
+  <script src="app/gym.js"></script>
   <script src="app/convo.js"></script>
   <script src="app/placement.js"></script>
   <script src="app/views.js"></script>

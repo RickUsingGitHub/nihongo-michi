@@ -139,6 +139,7 @@
         if (url) {
           toast('Playing your recording…');
           await new Promise(r => { const a = new Audio(url); a.onended = a.onerror = r; a.play().catch(r); });
+          URL.revokeObjectURL(url);
           await JT.Audio.speak(markup, { silent: true });
         }
       }
@@ -249,7 +250,113 @@
     setTimeout(() => p.remove(), 1000);
   }
 
-  // ---------- stroke order + tracing ----------
+  // ---------- pitch accent contour badge ----------
+  function pitchOf(markup, overridePitch) {
+    if (overridePitch != null) return overridePitch;
+    if (!JT.PITCH || !JT.T) return null;
+    const surf = JT.T.surface(markup).replace(/[*～〜]/g, '');
+    const read = JT.Kana.kataToHira(JT.T.reading(markup).replace(/[*～〜]/g, ''));
+    const v = JT.PITCH[surf + '|' + read];
+    return v != null ? v : null;
+  }
+
+  function pitchBadge(markup, overridePitch) {
+    const drop = pitchOf(markup, overridePitch);
+    if (drop == null) return null;
+    const read = JT.T.reading(markup).replace(/[*～〜]/g, '');
+    const ms = JT.Kana.moras(read);
+    if (!ms.length) return null;
+    const n = ms.length;
+    const label = drop === 0 ? '平板 Heiban' : drop === 1 ? '頭高 Atamadaka' : drop === n ? '尾高 Odaka' : '中高 Nakadaka';
+    const high = i => {
+      if (drop === 0) return i > 0;
+      if (drop === 1) return i === 0;
+      return i > 0 && i < drop;
+    };
+    const row = h('span.pitch-moras');
+    ms.forEach((m, i) => {
+      const isH = high(i);
+      const isDrop = drop > 0 && i === drop - 1;
+      const nextH = i + 1 < n ? high(i + 1) : (drop === 0);
+      row.appendChild(h('span.pm' + (isH ? '.hi' : '.lo') + (isDrop ? '.drop' : '') + (isH !== nextH && !isDrop ? '.rise' : ''), m));
+    });
+    // particle tail dot showing drop/flat after word
+    row.appendChild(h('span.pm.tail' + (drop === 0 ? '.hi' : '.lo'), '・'));
+    return h('span.pitch-badge', { title: `Tokyo pitch accent [${drop}] · ${label}` }, row, h('span.pitch-lbl', `${drop} ${label.split(' ')[0]}`));
+  }
+
+  // ---------- tap-any-word lookup popover ----------
+  function lookupWord(surf, read) {
+    if (!surf || !JT.R) return;
+    const R = JT.R, T = JT.T, K = JT.Kana;
+    const hira = K.kataToHira(read || surf);
+    const matches = [];
+    for (const w of R.words.values()) {
+      const ws = T.surface(w.m).replace(/[*～〜]/g, '');
+      const wr = K.kataToHira(T.reading(w.m).replace(/[*～〜]/g, ''));
+      if (ws === surf && (!read || wr === hira)) matches.unshift(w);
+      else if (ws === surf || (hira.length >= 2 && wr === hira)) matches.push(w);
+      if (matches.length >= 6) break;
+    }
+    const uniq = uniqBy(matches, w => w.key).slice(0, 5);
+    const kj = [...new Set([...surf].filter(c => R.kanji.has(c)))];
+    const body = h('div.stack', { style: { gap: '12px' } });
+    const headMarkup = read && read !== surf ? `{${surf}|${read}}` : surf;
+    body.appendChild(h('div.row', { style: { alignItems: 'center', gap: '12px' } },
+      sayBtn(headMarkup),
+      sayBtn(headMarkup, { slow: true }),
+      h('div.grow', h('div', { style: { fontSize: '26px', fontWeight: 700 } }, T.el(headMarkup, { furigana: 'always' })),
+        h('div.romaji', T.romaji(headMarkup))),
+      pitchBadge(headMarkup)));
+
+    if (uniq.length) {
+      const list = h('div.card.flat', { style: { padding: 0 } });
+      for (const w of uniq) {
+        const has = JT.SRS.has(w.key);
+        const addBtn = h('button.btn.sm' + (has ? '.good' : '.primary'), { type: 'button' }, icon(has ? 'check' : 'plus'), has ? 'In reviews' : 'Add to reviews');
+        addBtn.onclick = () => {
+          if (JT.SRS.add(w.key)) { JT.Store.save(); addBtn.classList.remove('primary'); addBtn.classList.add('good'); addBtn.innerHTML = ICONS.check + ' In reviews'; JT.refreshNav && JT.refreshNav(); toast('Added to reviews'); }
+        };
+        list.appendChild(h('div.list-row.wrap',
+          h('div.grow', h('div', T.el(w.m, { furigana: 'always' }), ' ', pitchBadge(w.m)), h('div.en.small', w.en)),
+          w.jlpt ? h('span.pill.blue', 'N' + w.jlpt) : null,
+          addBtn));
+      }
+      body.appendChild(list);
+    } else {
+      const key = R.wordKeyOf(headMarkup);
+      const has = JT.SRS.has(key);
+      body.appendChild(h('div.row.between', h('span.muted.small', 'Not in the built-in word list.'),
+        h('button.btn.sm' + (has ? '.good' : ''), {
+          type: 'button', onclick: e => {
+            if (!R.words.has(key)) R.words.set(key, { key, m: headMarkup, en: '(saved from reading)', level: 5 });
+            (JT.state.extraWords = JT.state.extraWords || {})[key] = { m: headMarkup, en: '(saved from reading)', level: 5 };
+            if (JT.SRS.add(key)) { JT.Store.save(); e.currentTarget.classList.add('good'); e.currentTarget.textContent = '✓ In reviews'; JT.refreshNav && JT.refreshNav(); }
+          }
+        }, has ? '✓ In reviews' : '+ Save to reviews')));
+    }
+
+    if (kj.length) {
+      const chips = h('div.row', { style: { gap: '6px' } },
+        h('span.tiny.muted', 'Kanji:'),
+        kj.map(c => {
+          const k = R.kanji.get(c);
+          return h('button.chip', { type: 'button', onclick: () => { m.close(); modal(JT.Cards.kanjiDetail(c), { wide: true }); } },
+            h('span.jp', { style: { fontSize: '16px', marginRight: '5px' } }, c), k.meaning.split(', ')[0]);
+        }));
+      body.appendChild(chips);
+    }
+    const m = modal([h('div.step-label', 'Word lookup'), body]);
+  }
+
+  document.addEventListener('click', e => {
+    const tok = e.target.closest && e.target.closest('.tok');
+    if (!tok || tok.closest('button, a, .choice, .tile, .match-item')) return;
+    e.stopPropagation();
+    lookupWord(tok.dataset.surf, tok.dataset.read);
+  });
+
+  // ---------- stroke order + tracing + interactive stroke verification ----------
   function strokeBox(ch, opts = {}) {
     const size = opts.size || 220;
     const paths = (JT.STROKES && JT.STROKES[ch]) || null;
@@ -260,11 +367,14 @@
     const guide = mk('guide');
     guide.innerHTML = '<line x1="54.5" y1="0" x2="54.5" y2="109"/><line x1="0" y1="54.5" x2="109" y2="54.5"/>';
     box.appendChild(guide);
-    const ghost = mk('ghost'), anim = mk('anim'), nums = mk('nums');
+    const ghost = mk('ghost'), anim = mk('anim'), nums = mk('nums'), okLayer = mk('ok-strokes');
+    const pathEls = [];
     if (paths) {
       for (const d of paths) {
         const g = document.createElementNS(NS, 'path'); g.setAttribute('d', d); g.setAttribute('stroke-width', '3.2'); ghost.appendChild(g);
         const a = document.createElementNS(NS, 'path'); a.setAttribute('d', d); a.setAttribute('stroke-width', '3.6'); a.style.opacity = '0'; anim.appendChild(a);
+        const o = document.createElementNS(NS, 'path'); o.setAttribute('d', d); o.setAttribute('stroke-width', '4.2'); o.style.opacity = '0'; okLayer.appendChild(o);
+        pathEls.push(a);
       }
       paths.forEach((d, i) => {
         const m = d.match(/^M\s*([\d.]+)[ ,]+([\d.]+)/);
@@ -276,7 +386,8 @@
     } else {
       ghost.innerHTML = `<text x="54.5" y="88" text-anchor="middle" font-size="86" font-family="Yu Gothic, Meiryo, sans-serif" fill="var(--surface3)">${JT.T.esc(ch)}</text>`;
     }
-    box.append(ghost, anim, nums);
+    if (opts.hideGhost) { ghost.style.opacity = '0'; nums.style.opacity = '0'; }
+    box.append(ghost, okLayer, anim, nums);
     const canvas = h('canvas');
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size * dpr; canvas.height = size * dpr;
@@ -286,29 +397,101 @@
     ctx.scale(dpr, dpr);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(5, size / 26);
-    let drawing = false, last = null;
+
+    let verifyMode = opts.mode === 'verify' && !!paths;
+    let strokeIdx = 0, mistakes = 0;
+    let drawing = false, last = null, strokePts = [];
+    const status = h('div.tiny.muted.trace-status', '');
     const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const toBox = pt => [pt[0] * (109 / size), pt[1] * (109 / size)];
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+    function updateStatus(msg) {
+      if (msg) { status.textContent = msg; return; }
+      if (!paths) { status.textContent = ''; return; }
+      if (verifyMode) {
+        status.textContent = strokeIdx >= paths.length ? `✓ All ${paths.length} strokes complete!` : `Stroke ${strokeIdx + 1} of ${paths.length} — draw in order`;
+      } else {
+        status.textContent = `${paths.length} stroke${paths.length > 1 ? 's' : ''} · trace with your ${JT.platform && JT.platform.touch ? 'finger' : 'mouse or pen'}`;
+      }
+    }
+
+    function flashStroke(i) {
+      const p = pathEls[i];
+      if (!p) return;
+      p.style.transition = 'none';
+      p.style.strokeDasharray = 'none';
+      p.style.strokeDashoffset = '0';
+      p.style.opacity = '1';
+      setTimeout(() => { p.style.transition = 'opacity .35s'; p.style.opacity = '0'; }, 650);
+    }
+
+    function checkUserStroke(pts) {
+      if (!verifyMode || !paths || strokeIdx >= paths.length || pts.length < 2) return;
+      const ref = pathEls[strokeIdx];
+      const total = ref.getTotalLength ? ref.getTotalLength() : 0;
+      if (!total) return;
+      const sRef = ref.getPointAtLength(0);
+      const mRef = ref.getPointAtLength(total * 0.5);
+      const eRef = ref.getPointAtLength(total);
+      const uStart = toBox(pts[0]);
+      const uEnd = toBox(pts[pts.length - 1]);
+      const uMid = toBox(pts[Math.floor(pts.length / 2)]);
+      const tol = Math.max(28, 109 * 0.28);
+      const dStart = dist(uStart, [sRef.x, sRef.y]);
+      const dEnd = dist(uEnd, [eRef.x, eRef.y]);
+      const dMid = dist(uMid, [mRef.x, mRef.y]);
+      // Direction cosine similarity between drawn vector and expected vector
+      const vx = eRef.x - sRef.x, vy = eRef.y - sRef.y;
+      const ux = uEnd[0] - uStart[0], uy = uEnd[1] - uStart[1];
+      const vLen = Math.hypot(vx, vy), uLen = Math.hypot(ux, uy);
+      const cos = vLen > 4 && uLen > 4 ? (vx * ux + vy * uy) / (vLen * uLen) : 1;
+      const ok = dStart <= tol && dEnd <= tol && dMid <= tol * 1.15 && cos >= 0.25;
+      clearInk();
+      if (ok) {
+        const okEl = okLayer.children[strokeIdx];
+        if (okEl) okEl.style.opacity = '1';
+        JT.Audio.sfx('tap');
+        strokeIdx++;
+        updateStatus();
+        if (strokeIdx >= paths.length) {
+          JT.Audio.sfx('good');
+          opts.onComplete && opts.onComplete({ mistakes });
+        }
+      } else {
+        mistakes++;
+        JT.Audio.sfx('bad');
+        flashStroke(strokeIdx);
+        updateStatus(cos < 0.25 ? 'Try drawing in the other direction (follow the hint)' : `Check stroke ${strokeIdx + 1} position — follow the red hint`);
+      }
+    }
+
     canvas.addEventListener('pointerdown', e => {
-      drawing = true; last = pos(e); canvas.setPointerCapture(e.pointerId);
+      drawing = true; last = pos(e); strokePts = [last]; canvas.setPointerCapture(e.pointerId);
       ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#222';
       ctx.beginPath(); ctx.arc(last[0], last[1], ctx.lineWidth / 2.2, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
     });
     canvas.addEventListener('pointermove', e => {
       if (!drawing) return;
       const p = pos(e);
+      strokePts.push(p);
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
       last = p;
     });
-    const end = () => { drawing = false; };
+    const end = () => {
+      if (!drawing) return;
+      drawing = false;
+      if (verifyMode) checkUserStroke(strokePts);
+      strokePts = [];
+    };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
 
     let timers = [];
     function play() {
       timers.forEach(clearTimeout); timers = [];
-      const ps = [...anim.querySelectorAll('path')];
       let delay = 0;
-      for (const p of ps) {
+      for (const p of pathEls) {
         const len = p.getTotalLength ? p.getTotalLength() : 100;
         p.style.transition = 'none';
         p.style.strokeDasharray = len;
@@ -318,20 +501,40 @@
         timers.push(setTimeout(() => { p.style.transition = `stroke-dashoffset ${dur}s linear`; p.style.strokeDashoffset = 0; }, delay * 1000 + 30));
         delay += dur + 0.12;
       }
+      if (verifyMode) {
+        timers.push(setTimeout(() => { pathEls.forEach(p => { p.style.opacity = '0'; }); }, delay * 1000 + 500));
+      }
     }
     const clearInk = () => ctx.clearRect(0, 0, size, size);
+    const resetVerify = () => {
+      clearInk();
+      strokeIdx = 0;
+      mistakes = 0;
+      for (const el of okLayer.children) el.style.opacity = '0';
+      updateStatus();
+    };
     const controls = h('div.row', { style: { justifyContent: 'center', gap: '6px' } });
     if (paths) controls.appendChild(h('button.btn.sm', { type: 'button', onclick: play }, icon('play'), 'Strokes'));
-    const ghostBtn = h('button.btn.sm', { type: 'button', onclick: () => { const hidden = ghost.style.opacity === '0'; ghost.style.opacity = hidden ? '1' : '0'; nums.style.opacity = hidden ? '1' : '0'; ghostBtn.lastChild.textContent = hidden ? 'Hide guide' : 'Show guide'; } }, icon('eye'), 'Hide guide');
-    controls.append(ghostBtn, h('button.btn.sm', { type: 'button', onclick: clearInk }, icon('undo'), 'Clear'));
-    wrap.append(box, controls);
-    if (paths) wrap.appendChild(h('div.tiny.muted', `${paths.length} stroke${paths.length > 1 ? 's' : ''} · trace with your ${JT.platform && JT.platform.touch ? 'finger' : 'mouse or pen'}`));
-    if (opts.autoplay !== false && paths) setTimeout(play, 300);
+    if (paths && opts.mode !== 'verify') {
+      const chkBtn = h('button.btn.sm' + (verifyMode ? '.blue' : ''), {
+        type: 'button', onclick: () => {
+          verifyMode = !verifyMode;
+          chkBtn.classList.toggle('blue', verifyMode);
+          resetVerify();
+        }
+      }, icon('check'), 'Check order');
+      controls.appendChild(chkBtn);
+    }
+    const ghostBtn = h('button.btn.sm', { type: 'button', onclick: () => { const hidden = ghost.style.opacity === '0'; ghost.style.opacity = hidden ? '1' : '0'; nums.style.opacity = hidden ? '1' : '0'; ghostBtn.lastChild.textContent = hidden ? 'Hide guide' : 'Show guide'; } }, icon('eye'), opts.hideGhost ? 'Show guide' : 'Hide guide');
+    controls.append(ghostBtn, h('button.btn.sm', { type: 'button', onclick: () => { verifyMode ? resetVerify() : clearInk(); } }, icon('undo'), 'Clear'));
+    wrap.append(box, controls, status);
+    updateStatus();
+    if (opts.autoplay !== false && paths && !opts.hideGhost) setTimeout(play, 300);
     return wrap;
   }
 
   JT.ui = {
     h, append, clear, icon, ICONS, openKofi, appVersion, shuffle, sample, pick, uniqBy, clamp, timeUntil, showRomaji, avatar,
-    sayBtn, recBtn, jpBlock, toast, modal, confirmBox, ring, stars, confetti, xpPop, strokeBox, mascot
+    sayBtn, recBtn, jpBlock, pitchBadge, pitchOf, lookupWord, toast, modal, confirmBox, ring, stars, confetti, xpPop, strokeBox, mascot
   };
 })();

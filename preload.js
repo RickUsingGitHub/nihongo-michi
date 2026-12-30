@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('api', {
   // speech
   ttsVoices: () => ipcRenderer.invoke('tts:voices'),
   ttsSpeak: (text, rate, voice, ssml) => ipcRenderer.invoke('tts:speak', text, rate, voice, ssml),
+  voicevoxSpeakers: base => ipcRenderer.invoke('tts:voicevox-speakers', base),
+  voicevoxSpeak: (base, text, speaker, rate) => ipcRenderer.invoke('tts:voicevox-speak', base, text, speaker, rate),
   openSpeechSettings: () => ipcRenderer.invoke('open:speech-settings'),
   openPrivacy: () => ipcRenderer.invoke('open:privacy'),
   openKofi: () => ipcRenderer.invoke('open:kofi'),

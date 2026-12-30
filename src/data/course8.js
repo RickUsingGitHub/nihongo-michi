@@ -88,7 +88,7 @@
           G('～からといって', 'just because … (doesn\'t mean)', 'Plain form + からといって + negative',
             'Rejects a hasty conclusion.',
             ['日本人[にほんじん] だ *から と いって*、 敬語[けいご] が 完璧[かんぺき] な わけ で は ない。', 'Just because someone is Japanese doesn\'t mean their keigo is perfect.'], ['安[やす]い *から と いって*、 たくさん 買[か]う の は よくない。', 'Just because it\'s cheap doesn\'t mean you should buy lots.']),
-          G('～一方(で)', 'while, on the other hand', 'Plain form (な-adj + な / である) + 一方(で)',
+          G('～一方[いっぽう](で)', 'while, on the other hand', 'Plain form (な-adj + な / である) + 一方(で)',
             'Two contrasting sides of a situation.',
             ['都会[とかい] は 便利[べんり] な *一方[いっぽう] で*、 物価[ぶっか] が 高[たか]い。', 'While cities are convenient, prices are high.'], ['子[こ]ども が 減[へ]る *一方[いっぽう]*、 高齢者[こうれいしゃ] は 増[ふ]えて いる。', 'While the number of children falls, the elderly population rises.'])
         ],
@@ -265,7 +265,7 @@
         goals: ['Say outcomes depend on something', 'Express limits and exceptions', 'State firm resolve with からには'],
         words: ['結果[けっか]|result', '努力[どりょく] 次第[しだい]|depending on effort', '在庫[ざいこ]|stock', '先着[せんちゃく]|first-come', '限定[げんてい]|limited', '責任[せきにん]|responsibility', '約束[やくそく]|promise', '最後[さいご] まで|until the end'],
         grammar: [
-          G('～次第で / ～次第だ', 'depending on / depends on', 'N + 次第で / 次第だ',
+          G('～次第[しだい]で / ～次第[しだい]だ', 'depending on / depends on', 'N + 次第で / 次第だ',
             'The outcome is determined by X.',
             ['結果[けっか] は あなた の 努力[どりょく] *次第[しだい] です*。', 'The result depends on your effort.'], ['天気[てんき] *次第[しだい] で*、 予定[よてい] を 変[か]える かもしれない。', 'Depending on the weather, we might change the plan.']),
           G('～限[かぎ]り', 'as long as / as far as', 'Plain form / N の + 限り',

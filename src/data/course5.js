@@ -439,6 +439,24 @@ JT.addLevel({
         { build: '今晩[こんばん] は 早[はや]く 寝[ね]る つもり です。', en: 'I plan to go to bed early tonight.' },
         { say: '頑張[がんば]ります！', en: 'I\'ll do my best!' }
       ],
+      reading: {
+        title: 'わたし の 日本語[にほんご] の 勉強[べんきょう]',
+        text: [
+          'わたし は 一年[いちねん] 前[まえ] から 日本語[にほんご] を 勉強[べんきょう] して います。 はじめ は ひらがな も 読[よ]めません でした。',
+          'でも、 毎日[まいにち] 少[すこ]しずつ 練習[れんしゅう] した ので、 今[いま] は 短[みじか]い 手紙[てがみ] や お店[みせ] の メニュー が 分[わ]かります。',
+          '来年[らいねん] は 日本[にほん] へ 行[い]って、 京都[きょうと] と 北海道[ほっかいどう] を 旅行[りょこう] する つもり です。'
+        ],
+        en: [
+          'I have been studying Japanese since a year ago. At first I couldn\'t even read hiragana.',
+          'However, because I practiced a little every day, now I can understand short letters and shop menus.',
+          'Next year I plan to go to Japan and travel to Kyoto and Hokkaido.'
+        ],
+        q: [
+          ['How long has the writer been studying Japanese?', 'Since a year ago', 'For three months', 'For five years', 'Since last week'],
+          ['Why can the writer read menus now?', 'Because they practiced a little every day', 'Because they lived in Tokyo', 'Because they took a private class', 'Because menus are in English'],
+          ['Where does the writer plan to travel next year?', 'Kyoto and Hokkaido', 'Osaka and Okinawa', 'Kyoto and Nara', 'Tokyo only']
+        ]
+      },
       convo: 'graduation-party'
     }
   ]

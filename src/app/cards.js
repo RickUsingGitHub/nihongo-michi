@@ -81,12 +81,28 @@
     return node;
   };
 
+  function noteEditor(srsKey, label = 'My memory hook') {
+    const wrap = h('div.personal-note');
+    const inp = h('input', { type: 'text', placeholder: 'Add your own mnemonic or note…', value: JT.SRS.getNote(srsKey), maxlength: 300 });
+    const saveBtn = h('button.btn.sm', {
+      type: 'button', onclick: () => {
+        JT.SRS.setNote(srsKey, inp.value);
+        JT.ui.toast(inp.value.trim() ? 'Note saved.' : 'Note cleared.');
+      }
+    }, 'Save');
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
+    wrap.append(h('div.tiny.muted', { style: { marginBottom: '4px' } }, '📝 ' + label), h('div.row', { style: { flexWrap: 'nowrap', gap: '8px' } }, inp, saveBtn));
+    return wrap;
+  }
+
   C.word = function (w, level, label) {
     const isPhrase = T.parse(w.m).length > 1 || /[。？！]/.test(w.m);
     const big = h('div.big-jp', T.el(w.m, { furigana: 'always', level }));
+    const pb = JT.ui.pitchBadge && JT.ui.pitchBadge(w.m);
     const card = h('div.card.learn-card',
       h('div.step-label', label || (isPhrase ? 'New phrase' : 'New word')),
       h('div.row', { style: { justifyContent: 'center', gap: '14px' } }, sayBtn(w.m), big, sayBtn(w.m, { slow: true })));
+    if (pb) card.appendChild(h('div', { style: { marginTop: '4px' } }, pb));
     if (showRomaji(level) || level <= 2) card.appendChild(h('div.romaji', T.romaji(w.m)));
     card.appendChild(h('div.en', w.en));
     if (w.note) card.appendChild(h('div.note', '💡 ' + w.note));
@@ -101,6 +117,7 @@
       card.appendChild(chips);
     }
     card.appendChild(h('div.learn-actions', recBtn(w.m)));
+    if (w.key && JT.SRS.has(w.key)) card.appendChild(noteEditor(w.key));
     return card;
   };
 
@@ -115,11 +132,41 @@
         h('dt', 'Strokes'), h('dd', k.strokes),
         h('dt', 'Level'), h('dd', h('span.pill.blue', 'JLPT N' + k.jlpt))));
     if (k.note) info.appendChild(h('div.mnemonic', h('b', 'Memory hook: '), k.note));
+    // KanjiVG component breakdown & visually similar kanji
+    const compData = JT.KANJICOMP && JT.KANJICOMP[c];
+    if (compData) {
+      const [comps, sims] = compData;
+      const rNames = JT.RADICAL_NAMES || {};
+      if (comps && comps.length) {
+        const cRow = h('div.row', { style: { gap: '6px', alignItems: 'center' } }, h('span.muted.tiny', 'Components:'));
+        for (const p of comps) {
+          const name = rNames[p] || (R.kanji.get(p) ? R.kanji.get(p).meaning.split(', ')[0] : '');
+          if (R.kanji.has(p)) {
+            cRow.appendChild(h('button.chip', { type: 'button', style: { margin: 0 }, onclick: () => JT.ui.modal(C.kanjiDetail(p), { wide: true }) },
+              h('span.jp', { style: { fontSize: '16px', marginRight: name ? '4px' : '0' } }, p), name));
+          } else {
+            cRow.appendChild(h('span.pill', { style: { fontWeight: 500 } }, h('span.jp', { style: { fontSize: '15px' } }, p), name ? ' ' + name : ''));
+          }
+        }
+        info.appendChild(cRow);
+      }
+      if (sims && sims.length) {
+        const sRow = h('div.row', { style: { gap: '6px', alignItems: 'center' } }, h('span.muted.tiny', 'Often confused with:'));
+        for (const sc of sims) {
+          const sk = R.kanji.get(sc);
+          if (!sk) continue;
+          sRow.appendChild(h('button.chip', { type: 'button', style: { margin: 0 }, title: sk.meaning, onclick: () => JT.ui.modal(C.kanjiDetail(sc), { wide: true }) },
+            h('span.jp', { style: { fontSize: '16px', marginRight: '4px' } }, sc), sk.meaning.split(', ')[0]));
+        }
+        info.appendChild(sRow);
+      }
+    }
     if (k.ex.length) {
       const exs = h('div.stack', { style: { gap: '6px' } }, h('div.muted.tiny', 'Words using this kanji'));
       for (const [m, en] of k.ex) exs.appendChild(jpBlock(m, { en, level: 5, romaji: false, size: 18 }));
       info.appendChild(exs);
     }
+    info.appendChild(noteEditor('j:' + c));
     return h('div.card', { style: { padding: '24px' } },
       h('div.step-label', label || 'New kanji'),
       h('div.row', { style: { gap: '28px', alignItems: 'flex-start' } }, strokeBox(c, { size: 210 }), info));
@@ -139,7 +186,12 @@
     if (g.f) card.appendChild(h('div.small', { style: { marginBottom: '10px' } }, h('span.muted', 'Form: '), h('span.jp', g.f)));
     if (g.x) card.appendChild(h('div.explain', { html: g.x }));
     const ex = h('div.examples');
-    for (const [m, en] of g.e || []) ex.appendChild(h('div.example', jpBlock(m, { en, level, size: 19 })));
+    for (const [m, en] of g.e || []) {
+      const jb = jpBlock(m, { en, level, size: 19 });
+      const jp = jb.querySelector('.jpt');
+      if (jp) jp.innerHTML = T.html(m, { level, interactive: true });
+      ex.appendChild(h('div.example', jb));
+    }
     card.appendChild(ex);
     return card;
   };
@@ -148,42 +200,50 @@
     const opts = { en: true, romaji: showRomaji(level) };
     const linesBox = h('div.dialog-lines');
     const lineEls = [];
+    let playing = false;
+    let playSeq = 0;
+    const playBtn = h('button.btn.blue', { type: 'button' }, icon('play'), 'Play dialogue');
+    const stopPlayback = () => {
+      playing = false;
+      playSeq++;
+      lineEls.forEach(e => e.classList.remove('active'));
+      if (playBtn.lastChild) playBtn.lastChild.textContent = 'Play dialogue';
+    };
     const draw = () => {
       JT.ui.clear(linesBox);
       lineEls.length = 0;
       for (const [who, m, en] of d.lines) {
         const me = isMe(who, d.me);
-        const bubble = h('div.bubble', h('div.who', who === 'You' ? 'You' : who),
-          T.el(m, { level }),
+        const sb = sayBtn(m);
+        sb.addEventListener('click', () => stopPlayback(), true);
+        const bubble = h('div.bubble',
+          h('div.row.between', { style: { gap: '8px', flexWrap: 'nowrap', marginBottom: '2px' } },
+            h('div.who', { style: { margin: 0 } }, who === 'You' ? 'You' : who), sb),
+          T.el(m, { level, interactive: true }),
           opts.romaji ? h('div.romaji', T.romaji(m)) : null,
           opts.en ? h('div.en.small', en) : null);
-        bubble.style.cursor = 'pointer';
-        bubble.title = 'Click to hear this line';
-        bubble.onclick = () => JT.Audio.speak(m);
         const el = h('div.dline' + (me ? '.me' : ''), h('div.avatar', avatarFor(who)), bubble);
         lineEls.push(el);
         linesBox.appendChild(el);
       }
     };
     draw();
-    let playing = false;
-    const playBtn = h('button.btn.blue', { type: 'button' }, icon('play'), 'Play dialogue');
     playBtn.onclick = async () => {
-      if (playing) { playing = false; JT.Audio.stop(); return; }
-      if (!JT.Audio.available) { JT.ui.toast('Install a Japanese voice to hear dialogues — see Settings → Audio.'); return; }
+      if (playing) { stopPlayback(); JT.Audio.stop(); return; }
+      if (!JT.Audio.available && JT.state.settings.ttsEngine !== 'voicevox') { JT.ui.toast('Install a Japanese voice to hear dialogues — see Settings → Audio.'); return; }
       playing = true;
+      const my = ++playSeq;
       playBtn.lastChild.textContent = 'Stop';
-      for (let i = 0; i < d.lines.length && playing; i++) {
+      for (let i = 0; i < d.lines.length && playing && my === playSeq && linesBox.isConnected; i++) {
         lineEls.forEach(e => e.classList.remove('active'));
         lineEls[i].classList.add('active');
         // centre the line being spoken — 'nearest' left it hidden behind the fixed footer bar
         lineEls[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
         await JT.Audio.speak(d.lines[i][1]);
+        if (!playing || my !== playSeq || !linesBox.isConnected) break;
         await new Promise(r => setTimeout(r, 350));
       }
-      lineEls.forEach(e => e.classList.remove('active'));
-      playing = false;
-      playBtn.lastChild.textContent = 'Play dialogue';
+      if (my === playSeq) stopPlayback();
     };
     const tog = (label, key) => {
       const b = h('button.btn.sm' + (opts[key] ? '.blue' : ''), { type: 'button' }, label);
@@ -196,7 +256,7 @@
         h('div', { style: { fontSize: '20px', fontWeight: 700 } }, d.title || 'Conversation'),
         h('div.row', { style: { gap: '6px' } }, playBtn, tog('English', 'en'), tog('Romaji', 'romaji'))),
       linesBox,
-      h('p.tiny.muted', { style: { marginTop: '14px' } }, 'Tip: shadow it — play a line, pause, and repeat it out loud with the same rhythm.'));
+      h('p.tiny.muted', { style: { marginTop: '14px' } }, 'Tip: tap any word to look it up or add it to reviews. Shadow the audio by repeating each line out loud.'));
   };
 
   C.reading = function (rd, level) {
@@ -205,7 +265,7 @@
     const draw = () => {
       JT.ui.clear(body);
       rd.text.forEach((p, i) => {
-        const para = h('div.jpline', sayBtn(p), h('div.body', T.el(p, { level, cls: 'passage-p' }),
+        const para = h('div.jpline', sayBtn(p), h('div.body', T.el(p, { level, cls: 'passage-p', interactive: true }),
           showEn.on && rd.en && rd.en[i] ? h('div.en.small', { style: { marginTop: '4px' } }, rd.en[i]) : null));
         para.querySelector('.jpt').style.fontSize = 'calc(19px * var(--ts))';
         body.appendChild(para);
@@ -215,9 +275,9 @@
     const enBtn = rd.en ? h('button.btn.sm', { type: 'button', onclick: () => { showEn.on = !showEn.on; enBtn.classList.toggle('blue', showEn.on); draw(); } }, 'Translation') : null;
     return h('div.card', { style: { padding: '24px 28px' } },
       h('div.step-label', 'Reading'),
-      h('div.row.between', { style: { marginBottom: '14px' } }, h('div', { style: { fontSize: '20px', fontWeight: 700 } }, rd.title), enBtn),
+      h('div.row.between', { style: { marginBottom: '14px' } }, h('div', { style: { fontSize: '20px', fontWeight: 700 } }, T.el(rd.title, { level, furigana: 'always' })), enBtn),
       body,
-      h('p.tiny.muted', { style: { marginTop: '14px' } }, 'Read it once for the gist, then again slowly. Hover over kanji to see readings you have hidden.'));
+      h('p.tiny.muted', { style: { marginTop: '14px' } }, 'Tap any word to look it up and add it to your reviews. Hover over kanji to peek at hidden readings.'));
   };
 
   C.note = function (n) {

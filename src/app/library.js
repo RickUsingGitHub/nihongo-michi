@@ -99,7 +99,7 @@
       const v = inp.value.trim().toLowerCase();
       if (!v) return;
       const want = R.kana.get(cur).r;
-      if (Kana.phonetic(v) === Kana.phonetic(want)) { score++; JT.Audio.sfx('tap'); nextChar(); upd(); }
+      if (Kana.matchKanaRomaji(v, want, cur)) { score++; JT.Audio.sfx('tap'); nextChar(); upd(); }
     });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value) { misses++; JT.Audio.sfx('bad'); big.title = R.kana.get(cur).r; JT.ui.toast(cur + ' = ' + R.kana.get(cur).r, 1500); nextChar(); } });
     const iv = setInterval(() => {
@@ -160,11 +160,35 @@
     pg.appendChild(h('div.row', { style: { marginBottom: '14px' } },
       h('button.btn.sm.blue', { type: 'button', disabled: !deck.next.length, onclick: () => JT.Review.learnNew('j', kanjiFilter, JT.state.settings.newKanji || 5) }, `Learn new N${kanjiFilter} kanji`),
       h('button.btn.sm', { type: 'button', onclick: () => JT.Review.practiceWeak('j:') }, 'Practice my kanji'),
+      h('button.btn.sm', { type: 'button', onclick: () => writeKanjiDrill(kanjiFilter) }, icon('pencil'), 'Write kanji quiz'),
       h('span.small.muted', `${deck.learned} / ${deck.total} N${kanjiFilter} kanji learned`)));
     pg.appendChild(grid);
     draw();
     return pg;
   };
+
+  function writeKanjiDrill(jlpt) {
+    const learned = [...R.kanji.keys()].filter(c => JT.SRS.has('j:' + c) && JT.STROKES && JT.STROKES[c]);
+    const pool = learned.length >= 3 ? sample(learned, Math.min(8, learned.length))
+      : sample([...R.kanji.values()].filter(k => k.jlpt === jlpt && JT.STROKES && JT.STROKES[k.c]).map(k => k.c), 6);
+    if (!pool.length) { JT.ui.toast('No kanji stroke data available.'); return; }
+    JT.Player({
+      title: 'Write kanji from memory',
+      steps: pool.map(c => ({ ex: () => JT.Ex.G.kanji(c, 'write'), key: 'j:' + c })),
+      xpPerCorrect: 3,
+      onExit: () => JT.go('kanji'),
+      onFinish: (res, stage) => {
+        JT.Store.addXP(10);
+        JT.Audio.sfx('done');
+        JT.refreshNav();
+        JT.ui.clear(stage);
+        stage.appendChild(h('div.done-wrap', h('div.big-emoji', '🖌️'), h('h1', `${res.correct} / ${res.answered} written cleanly`),
+          h('div.row', { style: { justifyContent: 'center' } },
+            h('button.btn', { type: 'button', onclick: () => JT.go('kanji') }, 'Back to kanji'),
+            h('button.btn.primary', { type: 'button', onclick: () => writeKanjiDrill(jlpt) }, 'Practice more'))));
+      }
+    });
+  }
 
   // ---------------- phrasebook ----------------
   let phraseCat = null, phraseQ = '';
@@ -229,6 +253,9 @@
         else if (surf.includes(q)) s = 40;
         const en = w.en.toLowerCase();
         if (isAscii) {
+          const rm = T.romaji(w.m).toLowerCase().replace(/[^a-z\s'-]/g, '').trim();
+          if (rm === ql) s = 100;
+          else if (rm.startsWith(ql)) s = Math.max(s, 60);
           if (new RegExp('(^|[^a-z])' + ql.replace(/[^a-z\s'-]/g, '') + '([^a-z]|$)').test(en)) s = Math.max(s, en.startsWith(ql) || en.startsWith('to ' + ql) ? 90 : 70);
           else if (en.includes(ql)) s = Math.max(s, 30);
         }
@@ -246,7 +273,7 @@
         add.onclick = () => { if (JT.SRS.add(w.key)) { JT.Store.save(); add.classList.add('good'); add.innerHTML = JT.ui.ICONS.check; JT.refreshNav(); } };
         const L = w.lesson && R.lessonById.get(w.lesson);
         list.appendChild(h('div.list-row.wrap', JT.ui.sayBtn(w.m),
-          h('div', { style: { minWidth: '180px' } }, T.el(w.m, { furigana: 'always' }), h('div.romaji', T.romaji(w.m))),
+          h('div', { style: { minWidth: '180px' } }, T.el(w.m, { furigana: 'always' }), h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('div.romaji', T.romaji(w.m)), JT.ui.pitchBadge(w.m))),
           h('div.grow.en', w.en, w.note ? h('div.tiny.muted', w.note) : null),
           w.jlpt ? h('span.pill.blue', 'N' + w.jlpt) : null,
           L ? h('span.pill', { title: L.title, style: { cursor: 'pointer' }, onclick: () => JT.Lesson.start(L) }, 'Lesson ' + L.lv.tag + '·' + (L.index + 1)) : null,
@@ -298,6 +325,104 @@
     search.oninput = draw;
     pg.append(search, out);
     draw();
+    return pg;
+  };
+
+  // ---------------- reader (graded readings + paste-your-own Japanese) ----------------
+  let readerTab = 'graded', readerText = '';
+  V.reader = function () {
+    const pg = h('div.page');
+    pg.appendChild(h('div.page-head',
+      h('div', h('h1', 'Reader'), h('div.sub', 'Read graded stories from N5 to N1 — or paste your own Japanese to spot known & new words.')),
+      h('div.seg', ...[['graded', 'Graded readings'], ['custom', 'Read my text']].map(([t, label]) => {
+        const b = h('button' + (readerTab === t ? '.on' : ''), { type: 'button' }, label);
+        b.onclick = () => { readerTab = t; JT.go('reader'); };
+        return b;
+      }))));
+
+    if (readerTab === 'graded') {
+      const readings = R.lessons.filter(L => L.reading);
+      if (!readings.length) { pg.appendChild(h('p.muted', 'No graded readings available.')); return pg; }
+      const stack = h('div.stack', { style: { gap: '16px' } });
+      for (const L of readings) {
+        stack.appendChild(h('div',
+          h('div.row', { style: { marginBottom: '6px', gap: '8px' } },
+            h('span.pill.blue', L.lv.tag),
+            h('span.small.muted', L.title)),
+          JT.Cards.reading(L.reading, L.level)));
+      }
+      pg.appendChild(stack);
+      return pg;
+    }
+
+    // Read my own Japanese: longest-match tokenizer against R.words
+    const surfIndex = new Map();
+    for (const w of R.words.values()) {
+      const s = T.surface(w.m).replace(/[*～〜]/g, '');
+      if (!s) continue;
+      if (!surfIndex.has(s) || (!w.deck && surfIndex.get(s).deck)) surfIndex.set(s, w);
+    }
+    const ta = h('textarea', { rows: 4, placeholder: 'Paste Japanese text here (e.g. a news snippet, tweet, or song lyrics)…', value: readerText });
+    const out = h('div.card.reader-out', { style: { marginTop: '14px', minHeight: '100px' } });
+    const stats = h('div.small.muted', { style: { marginTop: '8px' } });
+
+    const analyze = () => {
+      readerText = ta.value;
+      JT.ui.clear(out);
+      const txt = readerText.trim();
+      if (!txt) { out.appendChild(h('p.muted.small', 'Paste any Japanese text above and click Analyze.')); stats.textContent = ''; return; }
+      const chars = [...txt];
+      const maxLen = 8;
+      let i = 0, knownN = 0, newN = 0;
+      const frag = document.createDocumentFragment();
+      while (i < chars.length) {
+        const ch = chars[i];
+        if (ch === '\n') { frag.appendChild(document.createElement('br')); i++; continue; }
+        let matched = null, mLen = 0;
+        if (Kana.hasJapanese(ch)) {
+          for (let L = Math.min(maxLen, chars.length - i); L >= 1; L--) {
+            const sub = chars.slice(i, i + L).join('');
+            const w = surfIndex.get(sub);
+            if (w && (L > 1 || Kana.isKanji(sub))) { matched = w; mLen = L; break; }
+          }
+        }
+        if (matched) {
+          const isKnown = JT.SRS.has(matched.key);
+          if (isKnown) knownN++; else newN++;
+          const sp = h('span.tok.rd-word' + (isKnown ? '.rd-known' : '.rd-new'), {
+            'data-surf': chars.slice(i, i + mLen).join(''),
+            'data-read': T.reading(matched.m),
+            title: matched.en
+          }, chars.slice(i, i + mLen).join(''));
+          frag.appendChild(sp);
+          i += mLen;
+        } else if (Kana.isKanji(ch)) {
+          newN++;
+          frag.appendChild(h('span.tok.rd-word.rd-new', { 'data-surf': ch, 'data-read': ch }, ch));
+          i++;
+        } else {
+          frag.appendChild(document.createTextNode(ch));
+          i++;
+        }
+      }
+      out.appendChild(h('div.row.between', { style: { marginBottom: '10px' } },
+        JT.ui.sayBtn(txt),
+        h('div.row', { style: { gap: '10px' } },
+          h('span.tiny', h('span.rd-swatch.known'), ' In your reviews'),
+          h('span.tiny', h('span.rd-swatch.new'), ' New word'))));
+      out.appendChild(h('div.jpt.passage', { style: { padding: '4px 0', lineHeight: '2.1' } }, frag));
+      stats.textContent = `Found ${knownN} known and ${newN} new/untracked words. Tap any highlighted word to see its meaning & add to reviews.`;
+    };
+
+    pg.appendChild(h('div.card.stack', { style: { gap: '10px' } },
+      ta,
+      h('div.row.between',
+        stats,
+        h('div.row', { style: { gap: '8px' } },
+          h('button.btn.sm.ghost', { type: 'button', onclick: () => { ta.value = '今日[きょう]は いい 天気ですね。 駅前の 公園で 友達と コーヒーを 飲みました。'.replace(/\[[^\]]*\]/g, ''); analyze(); } }, 'Try sample'),
+          h('button.btn.primary', { type: 'button', onclick: analyze }, 'Analyze text')))));
+    pg.appendChild(out);
+    analyze();
     return pg;
   };
 })();

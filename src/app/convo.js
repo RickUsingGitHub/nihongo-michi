@@ -49,24 +49,26 @@
       h('div.grow', h('div', { style: { fontWeight: 750 } }, c.title), h('div.convo-scene', c.scene)),
       modeSeg, tog('Romaji', 'romaji'), tog('English', 'en'));
     const wrap = h('div.convo', { style: { height: '100%' } }, head, chat, optsBox);
+    const isAlive = () => alive && wrap.isConnected;
     main.appendChild(wrap);
     main.scrollTop = 0;
 
     const scrollDown = () => setTimeout(() => { chat.scrollTop = chat.scrollHeight; }, 30);
     const sys = (text, cls = 'sys') => { chatInner.appendChild(h('div.' + cls, text)); scrollDown(); };
 
-    function bubble(who, m, en, me) {
-      const b = h('div.bubble', h('div.who', me ? 'You' : who),
-        T.el(m, { level }),
+    function bubble(who, m, en, me, typedNote) {
+      const sb = JT.ui.sayBtn(m);
+      const b = h('div.bubble',
+        h('div.row.between', { style: { gap: '8px', flexWrap: 'nowrap', marginBottom: '2px' } },
+          h('div.who', { style: { margin: 0 } }, me ? 'You' : who), sb),
+        T.el(m, { level, interactive: true }),
         h('div.romaji' + (set.romaji ? '' : '.hidden'), T.romaji(m)),
-        en ? h('div.en.small' + (set.en ? '' : '.hidden'), en) : null);
+        en ? h('div.en.small' + (set.en ? '' : '.hidden'), en) : null,
+        typedNote ? h('div.tiny.muted', 'You typed: ' + typedNote) : null);
       if (!me && set.mode === 'listen') {
         b.classList.add('reveal');
         b.title = 'Click to reveal';
         b.onclick = () => { b.classList.add('shown'); };
-      } else {
-        b.style.cursor = 'pointer';
-        b.onclick = () => JT.Audio.speak(m);
       }
       const row = h('div.dline' + (me ? '.me' : ''), h('div.avatar', me ? '🙂' : c.avatar || JT.Cards.avatarFor(c.npc)), b);
       chatInner.appendChild(row);
@@ -75,12 +77,13 @@
     }
 
     async function npcSay(m, en) {
+      if (!isAlive()) return;
       const typing = h('div.dline', h('div.avatar', c.avatar || JT.Cards.avatarFor(c.npc)), h('div.bubble', h('span.typing', h('i'), h('i'), h('i'))));
       chatInner.appendChild(typing);
       scrollDown();
       await new Promise(r => setTimeout(r, JT.fastConvo ? 0 : 450 + Math.min(900, T.surface(m).length * 25)));
       typing.remove();
-      if (!alive) return;
+      if (!isAlive()) return;
       bubble(c.npc, m, en, false);
       await JT.Audio.speak(m, { silent: true });
     }
@@ -91,12 +94,17 @@
 
     let pendingOptions = null;
     async function run() {
-      while (alive && pc < c.script.length) {
+      while (isAlive() && pc < c.script.length) {
         const st = c.script[pc];
         if (st[0] === 'n') { await npcSay(st[1], st[2]); pc++; continue; }
         if (st[0] === 'label') { pc++; continue; }
-        if (st[0] === 'go') { pc = findLabel(st[1]) + 1; continue; }
-        if (st[0] === 'end') { if (st[1]) await npcSay(st[1], st[2]); finish(); return; }
+        if (st[0] === 'go') {
+          const idx = findLabel(st[1]);
+          if (idx < 0) { finish(); return; }
+          pc = idx + 1;
+          continue;
+        }
+        if (st[0] === 'end') { if (st[1]) await npcSay(st[1], st[2]); if (isAlive()) finish(); return; }
         if (st[0] === 'u') {
           pendingOptions = st[1];
           attemptsThisTurn = 0;
@@ -105,7 +113,7 @@
         }
         pc++;
       }
-      if (alive) finish();
+      if (isAlive()) finish();
     }
 
     function renderOptions(options) {
@@ -118,8 +126,9 @@
           if (!val.trim()) return;
           let best = null, bestSim = 0;
           for (const o of options) {
-            const s = Kana.similarity(val, T.reading(o[0]));
-            if (s > bestSim) { bestSim = s; best = o; }
+            const mt = T.matchesTyped(val, o[0]);
+            if (mt.exact) { best = o; bestSim = 1; break; }
+            if (mt.sim > bestSim) { bestSim = mt.sim; best = o; }
           }
           if (best && bestSim >= 0.72) choose(best, val);
           else {
@@ -148,12 +157,14 @@
     async function choose(o, typed) {
       const [m, en, score, fb, reply, go] = o;
       JT.ui.clear(optsInner);
-      bubble('You', typed && JT.Kana.phonetic(typed) !== JT.Kana.phonetic(T.reading(m)) ? m : m, en, true);
+      const showTyped = typed && !T.matchesTyped(typed, m).exact ? typed : null;
+      bubble('You', m, en, true, showTyped);
       if (attemptsThisTurn === 0) { turns++; maxPoints += 2; }
       attemptsThisTurn++;
       if (score === 0) {
         JT.Audio.sfx('bad');
         if (reply) { const [rj, re] = reply.split('|'); await npcSay(rj, re); }
+        if (!isAlive()) return;
         sys('✗ ' + (fb || 'That doesn\'t fit here. Try another reply.'), 'fbmsg.bad');
         renderOptions(pendingOptions);
         return;
@@ -164,8 +175,13 @@
       if (score === 2 && fb) sys('✓ ' + fb, 'fbmsg.good');
       if (score === 1) sys('△ ' + (fb || 'Understandable, but not the most natural choice.'), 'fbmsg.ok');
       if (reply) { const [rj, re] = reply.split('|'); await npcSay(rj, re); }
+      if (!isAlive()) return;
       pendingOptions = null;
-      pc = go ? findLabel(go) + 1 : pc + 1;
+      if (go) {
+        const idx = findLabel(go);
+        if (idx < 0) { finish(); return; }
+        pc = idx + 1;
+      } else pc++;
       run();
     }
 

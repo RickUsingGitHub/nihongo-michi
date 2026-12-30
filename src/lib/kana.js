@@ -126,15 +126,75 @@
     return opts.katakana ? hiraToKata(out).replace(/ー/g, 'ー') : out;
   }
 
-  // Loose phonetic key used to compare a typed answer with the expected one: script, spacing,
-  // punctuation, particle spellings (は/わ, を/お, へ/え) and long-vowel spellings are all ignored.
+  // Loose phonetic key used to compare a typed word/sentence answer with the expected one:
+  // script, spacing, punctuation and long-vowel spellings are ignored. Particle は/へ at non-initial
+  // positions match わ/え, while word-initial は/へ (はな vs わな, へや vs えや) stay distinct.
   function phonetic(s) {
     let h = kataToHira(romajiToKana(String(s).toLowerCase(), { final: true }));
     h = h.replace(/[\s。、，．,.!?！？「」『』・～~…"'()（）]/g, '');
-    h = h.replace(/を/g, 'お').replace(/は/g, 'わ').replace(/へ/g, 'え').replace(/づ/g, 'ず').replace(/ぢ/g, 'じ');
+    if (h === 'は') h = 'わ';
+    else if (h === 'へ') h = 'え';
+    else if (h.length > 1) {
+      h = h[0] + h.slice(1).replace(/は/g, 'わ').replace(/へ/g, 'え');
+    }
+    h = h.replace(/を/g, 'お').replace(/づ/g, 'ず').replace(/ぢ/g, 'じ');
     let r = toRomaji(h).replace(/'/g, '');
     r = r.replace(/ou/g, 'oo').replace(/ei/g, 'ee').replace(/-/g, '');
     return r;
+  }
+
+  // Strict romaji matcher for single-kana drills and Speed Run: accepts standard Hepburn &
+  // Kunrei-shiki variants (shi/si, chi/ti, tsu/tu, fu/hu, etc.) without conflating は↔わ, へ↔え, を↔お.
+  function matchKanaRomaji(input, expectedRomaji, kanaChar) {
+    const v = String(input || '').trim().toLowerCase().replace(/[\s'-]/g, '');
+    if (!v) return false;
+    const exp = String(expectedRomaji || '').trim().toLowerCase();
+    const h = kanaChar ? kataToHira(kanaChar) : '';
+    const valid = new Set([exp]);
+    const aliases = {
+      'あ': ['a'], 'い': ['i'], 'う': ['u'], 'え': ['e'], 'お': ['o'],
+      'し': ['shi', 'si'], 'ち': ['chi', 'ti'], 'つ': ['tsu', 'tu'], 'ふ': ['fu', 'hu'],
+      'は': ['ha'], 'わ': ['wa'], 'へ': ['he'], 'を': ['wo', 'o'],
+      'ん': ['n', 'nn', 'xn'],
+      'じ': ['ji', 'zi'], 'ぢ': ['ji', 'di', 'zi'],
+      'ず': ['zu'], 'づ': ['zu', 'du'],
+      'しゃ': ['sha', 'sya'], 'しゅ': ['shu', 'syu'], 'しょ': ['sho', 'syo'], 'しぇ': ['she', 'sye'],
+      'ちゃ': ['cha', 'tya', 'cya'], 'ちゅ': ['chu', 'tyu', 'cyu'], 'ちょ': ['cho', 'tyo', 'cyo'], 'ちぇ': ['che', 'tye'],
+      'じゃ': ['ja', 'jya', 'zya'], 'じゅ': ['ju', 'jyu', 'zyu'], 'じょ': ['jo', 'jyo', 'zyo'], 'じぇ': ['je', 'jye', 'zye'],
+      'ぢゃ': ['ja', 'dya', 'jya'], 'ぢゅ': ['ju', 'dyu', 'jyu'], 'ぢょ': ['jo', 'dyo', 'jyo'],
+      'ふぁ': ['fa'], 'ふぃ': ['fi'], 'ふぇ': ['fe'], 'ふぉ': ['fo'],
+      'てぃ': ['ti', 'thi'], 'でぃ': ['di', 'dhi'], 'とぅ': ['tu', 'twu'], 'どぅ': ['du', 'dwu'],
+      'うぃ': ['wi', 'whi'], 'うぇ': ['we', 'whe'], 'うぉ': ['wo', 'who'],
+      'ゔ': ['vu'], 'ゔぁ': ['va'], 'ゔぃ': ['vi'], 'ゔぇ': ['ve'], 'ゔぉ': ['vo']
+    };
+    if (h === 'を') {
+      // Strictly keep を separate from お in kana drills/Speed Run.
+      return v === 'wo';
+    }
+    if (h && aliases[h]) for (const a of aliases[h]) valid.add(a);
+    else {
+      // Also allow Kunrei-shiki equivalents derived from expected romaji
+      if (exp === 'shi') valid.add('si');
+      if (exp === 'chi') valid.add('ti');
+      if (exp === 'tsu') valid.add('tu');
+      if (exp === 'fu') valid.add('hu');
+      if (exp === 'ji') valid.add('zi');
+      if (exp.startsWith('sh')) valid.add('sy' + exp.slice(2));
+      if (exp.startsWith('ch')) { valid.add('ty' + exp.slice(2)); valid.add('cy' + exp.slice(2)); }
+      if (exp.startsWith('j')) { valid.add('jy' + exp.slice(1)); valid.add('zy' + exp.slice(1)); }
+    }
+    return valid.has(v);
+  }
+
+  // Splits a kana string into moras (small kana like ゃ/ゅ/ょ/ぁ/ぃ/ぅ/ぇ/ぉ attach to the preceding kana).
+  function moras(kana) {
+    const h = kataToHira(String(kana || '').replace(/[\s。、・]/g, ''));
+    const out = [];
+    for (const ch of h) {
+      if (out.length && /[ぁぃぅぇぉゃゅょゎ]/.test(ch)) out[out.length - 1] += ch;
+      else out.push(ch);
+    }
+    return out;
   }
 
   function levenshtein(a, b) {
@@ -156,5 +216,5 @@
     return 1 - levenshtein(pa, pb) / L;
   };
 
-  JT.Kana = { K2R, toRomaji, romajiToKana, kataToHira, hiraToKata, isKanji, hasKanji, isHira, isKata, hasJapanese, mostlyKatakana, phonetic, similarity, levenshtein };
+  JT.Kana = { K2R, toRomaji, romajiToKana, kataToHira, hiraToKata, isKanji, hasKanji, isHira, isKata, hasJapanese, mostlyKatakana, phonetic, matchKanaRomaji, moras, similarity, levenshtein };
 })();

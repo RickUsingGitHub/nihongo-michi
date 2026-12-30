@@ -14,6 +14,9 @@
     spacing: 'auto',     // auto | on | off
     voice: '',
     rate: 1.0,
+    ttsEngine: 'default', // default | voicevox
+    voicevoxUrl: 'http://127.0.0.1:50021',
+    voicevoxSpeaker: 3,
     sfx: true,
     autoplay: true,
     dailyGoal: 50,

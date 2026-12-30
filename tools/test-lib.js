@@ -5,8 +5,8 @@ const path = require('path');
 const ctx = { window: {}, console };
 ctx.window.window = ctx.window;
 vm.createContext(ctx.window);
-for (const f of ['kana.js', 'text.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', f), 'utf8'), ctx.window);
-const { Kana: K, T } = ctx.window.JT;
+for (const f of ['kana.js', 'text.js', 'conjugate.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', f), 'utf8'), ctx.window);
+const { Kana: K, T, Conj } = ctx.window.JT;
 let fails = 0;
 const eq = (got, want, label) => {
   if (got !== want) { fails++; console.log('FAIL', label, JSON.stringify(got), '!=', JSON.stringify(want)); }
@@ -54,4 +54,28 @@ eq(T.surface('財布[さいふ] を 忘[わす]れて *しまいました*。'),
 const sp = T.splitTarget('財布[さいふ] を 忘[わす]れて *しまいました*。');
 eq(sp.target, 'しまいました', 'split target');
 eq(T.html('IC[アイシー] カード', { furigana: 'always' }), '<ruby>IC<rt>アイシー</rt></ruby>カード', 'latin base');
+// v1.2 library checks: strict kana matching, minimal-pair phonetic distinction, IME kanji matching, moras, conjugation
+eq(K.matchKanaRomaji('ha', 'ha', 'は'), true, 'kana ha ok');
+eq(K.matchKanaRomaji('wa', 'ha', 'は'), false, 'kana wa != ha');
+eq(K.matchKanaRomaji('he', 'he', 'へ'), true, 'kana he ok');
+eq(K.matchKanaRomaji('e', 'he', 'へ'), false, 'kana e != he');
+eq(K.matchKanaRomaji('wo', 'wo', 'を'), true, 'kana wo ok');
+eq(K.matchKanaRomaji('o', 'wo', 'を'), false, 'kana o != wo');
+eq(K.matchKanaRomaji('si', 'shi', 'し'), true, 'kana si alias');
+eq(K.matchKanaRomaji('ti', 'chi', 'ち'), true, 'kana ti alias');
+eq(K.phonetic('はな') === K.phonetic('わな'), false, 'phonetic distinguishes はな vs わな');
+eq(K.phonetic('へや') === K.phonetic('えや'), false, 'phonetic distinguishes へや vs えや');
+eq(JSON.stringify(K.moras('きょうと')), JSON.stringify(['きょ', 'う', 'と']), 'moras yoon');
+eq(T.matchesTyped('私は学生です', '私[わたし] は 学生[がくせい] です。').exact, true, 'ime kanji without punct');
+eq(T.matchesTyped('わたしは学生です', '私[わたし] は 学生[がくせい] です。').exact, true, 'ime mixed kana+kanji');
+eq(T.matchesTyped('watashi wa gakusei desu', '私[わたし] は 学生[がくせい] です。').exact, true, 'romaji full sentence');
+eq(Conj.verbForms('食べる', 'たべる').te.jp, '食べて', 'conj ichidan te');
+eq(Conj.verbForms('行く', 'いく').te.jp, '行って', 'conj iku te');
+eq(Conj.verbForms('帰る', 'かえる').te.jp, '帰って', 'conj godan iru/eru exception');
+eq(Conj.verbForms('来る', 'くる').neg.reading, 'こない', 'conj kuru neg');
+eq(Conj.verbForms('勉強する', 'べんきょうする').potential.jp, '勉強できる', 'conj suru potential');
+eq(Conj.iAdjForms('いい', 'いい').neg.jp, 'よくない', 'conj ii neg');
+eq(Conj.iAdjForms('高い', 'たかい').past.jp, '高かった', 'conj i-adj past');
+eq(Conj.naAdjForms('静か', 'しずか').te.jp, '静かで', 'conj na-adj te');
 console.log(fails ? fails + ' failures' : 'all passed');
+process.exit(fails ? 1 : 0);

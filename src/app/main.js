@@ -9,8 +9,10 @@
     { id: 'home', label: 'Home', ico: 'home' },
     { id: 'course', label: 'Course', ico: 'course' },
     { id: 'review', label: 'Review & Learn', ico: 'review', badge: () => JT.SRS.due().length },
+    { id: 'drills', label: 'Practice Gym', ico: 'bolt' },
     { id: 'talk', label: 'Conversations', ico: 'chat' },
     { sec: 'Library' },
+    { id: 'reader', label: 'Reader', ico: 'read' },
     { id: 'kana', label: 'Kana', glyph: 'あ' },
     { id: 'kanji', label: 'Kanji', glyph: '字' },
     { id: 'phrases', label: 'Phrasebook', ico: 'book' },
@@ -95,7 +97,9 @@
     home: () => JT.Views.home(),
     course: p => JT.Views.course(p),
     review: () => JT.Review.page(),
+    drills: () => JT.Gym.page(),
     talk: () => JT.Convo.page(),
+    reader: () => JT.Views.reader(),
     kana: () => JT.Views.kana(),
     kanji: () => JT.Views.kanji(),
     phrases: () => JT.Views.phrases(),
@@ -135,6 +139,7 @@
   JT.showProfiles = async function () {
     JT.Audio.stop();
     if (JT.Store.currentProfile()) JT.Store.closeProfile();
+    R.syncExtraWords && R.syncExtraWords({});
     document.querySelectorAll('.modal-back').forEach(m => m.remove());
     document.getElementById('app').classList.add('picking');
     JT.applyTheme();
@@ -146,7 +151,7 @@
 
   JT.afterProfileOpen = function () {
     JT.applyTheme();
-    for (const [key, w] of Object.entries(JT.state.extraWords || {})) if (!R.words.has(key)) R.words.set(key, Object.assign({ key }, w));
+    R.syncExtraWords && R.syncExtraWords(JT.state.extraWords);
     document.getElementById('app').classList.remove('picking');
     renderNav();
     JT.go('home');
@@ -162,6 +167,7 @@
 
   // after a sync brought in progress from another device, redraw what is on screen (unless a lesson is running)
   JT.on('synced', () => {
+    R.syncExtraWords && R.syncExtraWords(JT.state.extraWords);
     renderNav();
     if (!document.querySelector('#main .player, #main .convo')) JT.go(currentView);
   });

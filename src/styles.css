@@ -642,3 +642,32 @@ table.tbl td, table.tbl th { padding: 8px 10px; border-bottom: 1px solid var(--l
   #toast-root { left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); align-items: center; }
   .detail-big { font-size: calc(76px * var(--ts)); }
 }
+
+/* ---------------- v1.2 upgrades: pitch, interactive tokens, leeches, reader, stroke check ---------------- */
+.tok { cursor: pointer; border-radius: 4px; transition: background .12s; }
+.tok:hover { background: var(--indigo-soft); }
+.pitch-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 99px;
+  background: var(--surface2); border: 1px solid var(--line); font-size: calc(12px * var(--ts)); vertical-align: middle; white-space: nowrap;
+}
+.pitch-moras { display: inline-flex; align-items: baseline; font-family: var(--jp); line-height: 1.4; padding-top: 3px; }
+.pitch-moras .pm { position: relative; padding: 0 1px; border-top: 2px solid transparent; }
+.pitch-moras .pm.hi { border-top-color: var(--accent); color: var(--ink); font-weight: 600; }
+.pitch-moras .pm.lo { color: var(--muted); }
+.pitch-moras .pm.drop { border-right: 2px solid var(--accent); padding-right: 2px; }
+.pitch-moras .pm.tail { font-size: .85em; opacity: .7; padding-left: 1px; }
+.pitch-lbl { font-size: calc(10.5px * var(--ts)); color: var(--muted); font-weight: 600; }
+
+.leech-card { border-left: 4px solid var(--bad); }
+.personal-note { margin-top: 14px; text-align: left; padding-top: 10px; border-top: 1px dashed var(--line); }
+.grade-pills button { padding: 4px 10px; font-size: calc(12px * var(--ts)); }
+
+.trace-box .ok-strokes path { fill: none; stroke: var(--good); stroke-linecap: round; stroke-linejoin: round; }
+.trace-status { min-height: 18px; text-align: center; }
+
+.rd-word { padding: 1px 2px; margin: 0 1px; border-radius: 4px; }
+.rd-known { background: var(--good-soft); }
+.rd-new { background: var(--gold-soft); }
+.rd-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 3px; }
+.rd-swatch.known { background: var(--good-soft); border: 1px solid var(--good); }
+.rd-swatch.new { background: var(--gold-soft); border: 1px solid var(--gold); }

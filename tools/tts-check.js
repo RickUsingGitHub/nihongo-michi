@@ -123,7 +123,7 @@ function helper() {
       pending.get(o.id)(o); pending.delete(o.id);
     }
   });
-  const enc = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const enc = o => JSON.stringify(o).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   const req = o => new Promise(r => { o.id = ++id; pending.set(o.id, r); p.stdin.write(enc(o) + '\n'); });
   return {
     req,
