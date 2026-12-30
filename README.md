@@ -2,40 +2,38 @@
 
 <img src="src/img/tabi.webp" align="right" height="190" alt="Tabi the tanuki">
 
-A free app for Windows, iPhone and Android that teaches Japanese from zero to JLPT N1, with the
-emphasis on real-world, conversational Japanese. You start by surviving a trip to Japan (ordering
-ramen, asking for directions, paying) and work up through the JLPT levels with grammar, reading,
-kanji and plenty of role-play conversations along the way.
+A free web app that teaches Japanese from zero to JLPT N1, with the emphasis on real-world,
+conversational Japanese. You start by surviving a trip to Japan (ordering ramen, asking for
+directions, paying) and work up through the JLPT levels with grammar, reading, kanji and plenty of
+role-play conversations along the way.
 
 Your guide on the road (*michi*) is **Tabi** (旅, "journey"), a travelling tanuki with a straw hat and
 the leaf tanuki use for their shape-shifting tricks.
 
 ![Home screen](docs/screenshots/home.png)
 
-## Download
+## Getting started
 
-Get the latest `.zip` from the [Releases page](https://github.com/RickUsingGitHub/nihongo-michi/releases),
-unzip it anywhere and run **Nihongo Michi.exe**. There's nothing to install.
-
-- **Windows 10 or 11, 64-bit.**
-- **Japanese voice (free, built into Windows):** Settings → Time & language → Speech → *Add voices* →
-  Japanese. The app's Settings → Audio page links straight there. Without it everything works except speech.
-- **SmartScreen:** the exe isn't code-signed, so Windows may say it "protected your PC". Choose
-  *More info* → *Run anyway*.
-
-Progress is saved per learner in `%APPDATA%\Nihongo Michi\profiles`, so several people can share one PC.
-
-Nihongo Michi is free — no ads, no account. If it is helping you learn, you can [buy me a coffee](https://ko-fi.com/rickapps).
-
-## On your phone
-
-Open **<https://rickusinggithub.github.io/nihongo-michi/>** on your iPhone or Android phone and add it to your
-home screen. It then opens full screen like an app and works offline.
+Open **<https://rickusinggithub.github.io/nihongo-michi/>** in any modern browser on your computer,
+iPhone or Android phone. There is nothing to download or install — and if you add it to your home
+screen (or install it from your browser), it opens full screen like an app and works offline.
 
 - **iPhone (Safari):** tap Share ⬆ → *Add to Home Screen*.
 - **Android (Chrome):** tap *Install app* in the app, or the ⋮ menu → *Install app*.
-- **Japanese voice:** iPhones: Settings → Accessibility → Spoken Content → Voices → Japanese. Android: Settings →
-  Languages & input → Text-to-speech → install Japanese voice data.
+- **Desktop (Chrome / Edge):** click the install icon in the address bar to open it in its own window.
+
+### Japanese voice (optional, free)
+
+Audio uses your device's built-in Japanese voice. Without one, everything else still works.
+
+- **iPhone / iPad:** Settings → Accessibility → Spoken Content → Voices → Japanese.
+- **Android:** Settings → Languages & input → Text-to-speech → install Japanese voice data.
+- **Windows:** Settings → Time & language → Speech → *Add voices* → Japanese.
+- **macOS:** System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Japanese.
+- **Optional neural voices:** under **Settings → Audio**, you can also connect a local
+  **VOICEVOX** engine (`http://127.0.0.1:50021`) for pitch-accurate neural Japanese speech.
+
+Nihongo Michi is free — no ads, no account. If it is helping you learn, you can [buy me a coffee](https://ko-fi.com/rickapps).
 
 <p>
   <img src="docs/screenshots/phone-home.png" width="260" alt="Home screen on a phone">
@@ -43,13 +41,13 @@ home screen. It then opens full screen like an app and works offline.
   <img src="docs/screenshots/phone-lesson-done.png" width="260" alt="Lesson complete on a phone">
 </p>
 
-## Syncing between PC and phone
+## Syncing across devices
 
 Each learner can connect their own Google account under **Settings → Sync**. Progress is then kept in a private
 app folder in that learner's Google Drive that only Nihongo Michi can see, and it syncs automatically while they
 study. On a new device, choose **Continue with Google** on the "Who's learning today?" screen to bring a learner over.
 
-Practice done on both devices adds up: lessons and tests keep the best result, each review item keeps its most
+Practice done on multiple devices adds up: lessons and tests keep the best result, each review item keeps its most
 recent review, and XP and streaks count every device. Sync is optional; without it everything stays on the device.
 See [docs/google-setup.md](docs/google-setup.md) for the one-time Google Cloud setup, and [privacy](src/privacy.html).
 
@@ -60,11 +58,12 @@ See [docs/google-setup.md](docs/google-setup.md) for the one-time Google Cloud s
 | **Course** | 123 lessons in 10 levels: a Survival Starter, five N5 units, then N4, N3, N2 and N1 |
 | **Grammar** | 420 grammar points, each with examples, notes on usage and drills |
 | **Conversation** | 75 branching role-plays (restaurant, hotel, doctor, job interview, …) in choose, type or listen mode, plus a dialogue in every lesson |
-| **Kana** | Hiragana and katakana from the first lesson, with charts, drills and listening |
-| **Kanji** | All 2,230 JLPT kanji with readings, example words and animated stroke order you can trace; memory hooks for the kanji taught in lessons |
+| **Reader** | 16 graded reading passages across N5–N1, tap-any-word lookup across dialogues/readings/role-plays, plus a **Read my text** analyzer for pasting your own Japanese |
+| **Kana** | Hiragana and katakana from the first lesson, with charts, drills, listening and a 60-second speed run |
+| **Kanji** | All 2,230 JLPT kanji with readings, component/radical breakdowns, visually similar kanji, animated stroke order with interactive stroke-order checking, and a write-from-memory quiz |
 | **Vocabulary** | About 8,000 JLPT words in level decks, plus a 126-phrase phrasebook and a searchable dictionary |
-| **Practice** | Spaced-repetition reviews, listening at normal or slow speed, typing in romaji (converted to kana as you type), word-order puzzles, record-and-compare shadowing |
-| **Tests** | An adaptive placement test so returning learners can jump ahead, level tests and JLPT-style mock exams |
+| **Practice & Gym** | Adaptive spaced-repetition reviews (with leech rescue, custom memory hooks, contextual sentence reviews and hands-free audio loop), rapid-fire **Conjugation** & **Particle Contrast** drills, Tokyo **Pitch Accent** minimal pairs, typing in romaji or Japanese IME, word-order puzzles and record-and-compare shadowing |
+| **Tests** | An adaptive placement test so returning learners can jump ahead, level tests and JLPT N5–N1 mock exams (kanji, vocabulary, grammar, reading and listening) |
 | **Learners** | Separate profiles with their own progress, XP and streaks; light and dark themes |
 
 | | |
@@ -79,39 +78,31 @@ checks. The course content was written with AI assistance and **has not yet been
 native speaker**. If you spot unnatural Japanese, a wrong reading or a bad translation, please
 [open an issue](https://github.com/RickUsingGitHub/nihongo-michi/issues).
 
-Speech uses the Windows Japanese voices. They occasionally misread kanji (音 as "on" instead of
-"oto"), so the app gives the voice the course reading for the ~600 words it was found to misread.
+Speech uses your device's built-in Japanese voices (or an optional local VOICEVOX engine). Built-in
+voices occasionally misread kanji (音 as "on" instead of "oto"), so the app gives the speech engine
+the course reading for the ~600 words it was found to misread.
 
-## Building from source
+## Running locally & contributing
 
-Requires [Node.js](https://nodejs.org) 22.12 or later.
-
-```bash
-npm install
-npm start
-```
-
-To build the Windows app into `dist/`:
+The app is the `src/` folder served as a static website (plain HTML/CSS/JS, no framework or build step).
+To run it locally, serve `src/`:
 
 ```bash
-npm run package
+python -m http.server 8765 --directory src
 ```
 
-The phone version is the same `src/` folder served as a website. To try it locally, serve `src/`
-(for example `python -m http.server 8765 --directory src`) and open <http://localhost:8765>. After changing
-anything in `src/`, run `node tools/build-web.js` to refresh the offline cache list (`src/sw.js`).
-Pushing to `main` publishes it to GitHub Pages (`.github/workflows/pages.yml`).
+Then open <http://localhost:8765>. After changing anything in `src/`, run `node tools/build-web.js`
+to refresh the offline cache list (`src/sw.js`). Pushing to `main` publishes it to GitHub Pages
+(`.github/workflows/pages.yml`).
 
 ### Project layout
 
 ```
-main.js, preload.js   Electron main process: window, learner profiles on disk, speech helper, Google sign-in
-tts/tts.ps1           Text-to-speech through the Windows OneCore voices (PowerShell + WinRT)
-src/index.html        The app (plain HTML/CSS/JS, no framework or build step); also the phone web app
-src/lib/              Kana/romaji, furigana markup, storage, spaced repetition, audio, Google sign-in, Drive sync
-src/app/              Views: lessons, exercises, role-plays, reviews, placement, library, settings
-src/data/             Course content (course*.js, convos*.js, phrasebook, placement questions)
-src/data/gen/         Word, kanji and stroke data generated from tools/raw
+src/index.html        The web app (plain HTML/CSS/JS, no framework or build step)
+src/lib/              Kana/romaji, conjugation, furigana markup, storage, spaced repetition, audio, Google sign-in, Drive sync
+src/app/              Views: lessons, exercises, role-plays, reviews, practice gym, reader, placement, library, settings
+src/data/             Course content (course*.js, convos*.js, phrasebook, placement questions, pitch accent)
+src/data/gen/         Word, kanji, component and stroke data generated from tools/raw
 tools/                Data build and content checks
 ```
 
@@ -120,20 +111,13 @@ words, `*…*` marks the grammar point in an example).
 
 ### Checks
 
+Requires [Node.js](https://nodejs.org) 22.12 or later:
+
 ```bash
 node tools/validate.js     # content: readings, exercises, references
-node tools/test-lib.js     # kana, romaji and markup library
-node tools/test-sync.js    # syncing a PC and a phone through a simulated Google Drive
+node tools/test-lib.js     # kana, romaji, markup and conjugation library
+node tools/test-sync.js    # syncing across devices through a simulated Google Drive
 node tools/tts-check.js    # speech text for everything the app can say
-```
-
-After changing course content, regenerate the list of words the voices misread (about 7 minutes,
-nothing is played aloud):
-
-```bash
-node tools/tts-check.js --speak --write --voice ayumi
-node tools/tts-check.js --speak --write --merge --voice haruka
-node tools/tts-check.js --speak --write --merge --voice ichiro
 ```
 
 `node tools/build-data.js` rebuilds `src/data/gen/` from the datasets in `tools/raw/`.
